@@ -47,6 +47,7 @@ const state = {
 
 const listeners = new Set();
 const dirty = new Set();
+const dirtyMachines = new Set();
 let persistTimer = null;
 let metaDirty = false;
 
@@ -191,9 +192,11 @@ let writeChain = Promise.resolve();
 async function doPersist() {
   const ids = [...dirty];
   dirty.clear();
+  const machineIds = [...dirtyMachines];
+  dirtyMachines.clear();
   const wasMetaDirty = metaDirty;
   metaDirty = false;
-  if (!ids.length && !wasMetaDirty) return;
+  if (!ids.length && !machineIds.length && !wasMetaDirty) return;
 
   try {
     if (ids.length) {
@@ -204,12 +207,17 @@ async function doPersist() {
       const removed = ids.filter((id) => !state.sessions.some((s) => s.id === id));
       for (const id of removed) await db.del(db.STORES.sessions, id);
     }
+    for (const id of machineIds) {
+      const m = machineById(id);
+      await (m ? db.put(db.STORES.machines, m) : db.del(db.STORES.machines, id));
+    }
     if (wasMetaDirty) {
       await db.put(db.STORES.meta, { key: 'meta', value: state.meta });
     }
   } catch (e) {
     // Re-mark dirty so a later write retries rather than silently losing data.
     for (const id of ids) dirty.add(id);
+    for (const id of machineIds) dirtyMachines.add(id);
     if (wasMetaDirty) metaDirty = true;
     console.error('persist failed', e);
   }
@@ -797,7 +805,7 @@ export function startProgram(programId, days) {
   if (!program) return null;
   const log = {
     id: newId('log'), programId, startedAt: trainingDate(), updatedAt: Date.now(),
-    days: days ?? defaultDays(program.workouts.length), swaps: {},
+    days: days ?? defaultDays(program.workouts.length), swaps: {}, startedFrom: state.meta.activeLogId ?? null,
   };
   setMeta({ programLogs: [...(state.meta.programLogs ?? []), log], activeLogId: log.id });
   return log;
@@ -816,9 +824,10 @@ export const setLogDays = (id, days) => patchLog(id, { days });
 /** Remove a log nothing has been recorded in: a program started by mistake. */
 export function removeEmptyLog(id) {
   if (state.sessions.some((s) => s.programRef?.logId === id)) return false;
+  const before = programLog(programLog(id)?.startedFrom)?.id ?? null;
   setMeta({
     programLogs: (state.meta.programLogs ?? []).filter((l) => l.id !== id),
-    activeLogId: state.meta.activeLogId === id ? null : state.meta.activeLogId,
+    activeLogId: state.meta.activeLogId === id ? before : state.meta.activeLogId,
   });
   return true;
 }
@@ -918,8 +927,11 @@ function addPlanEntry(s, exerciseId) {
   const program = programOf(log);
   if (!program) return;
   const order = s.entries.length;
+  // The same exercise added twice is two lines, with two histories.
+  const base = `added:${exerciseId}`;
+  const n = s.entries.filter((e) => e.slotKey === base || e.slotKey?.startsWith(`${base}:`)).length;
   const slot = {
-    key: `added:${exerciseId}`, exerciseId, repMin: 8, repMax: 12, restSec: 90, alternatives: [],
+    key: n ? `${base}:${n + 1}` : base, exerciseId, repMin: 8, repMax: 12, restSec: 90, alternatives: [],
     weeks: Array.from({ length: program.weeks }, () => ({ sets: 2, rir: [1, 1] })),
   };
   const resolved = resolveSlot(program, slot, { ...planCtx(log, s.gymId), week: s.programRef.week, order });
@@ -944,14 +956,16 @@ export function saveMachine({ id, name, gymId = null, exerciseIds = [], photo = 
     createdAt: old?.createdAt ?? Date.now(), updatedAt: Date.now(),
   };
   state.machines = [...state.machines.filter((x) => x.id !== m.id), m];
-  writeChain = writeChain.then(() => db.put(db.STORES.machines, m)).catch((e) => console.error('machine persist failed', e));
+  dirtyMachines.add(m.id);
+  flush();
   notify();
   return m;
 }
 
 export function deleteMachine(id) {
   state.machines = state.machines.filter((m) => m.id !== id);
-  writeChain = writeChain.then(() => db.del(db.STORES.machines, id)).catch((e) => console.error('machine delete failed', e));
+  dirtyMachines.add(id);
+  flush();
   notify();
 }
 
