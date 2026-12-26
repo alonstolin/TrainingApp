@@ -8,8 +8,9 @@
  */
 
 import { validateRoute } from './routes.js';
+import { validatePack } from './plans.js';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const BACKUP_FORMAT = 'trainingapp-backup';
 
 export const DEFAULT_META = {
@@ -37,6 +38,13 @@ export const DEFAULT_META = {
   substitutions: {},
   /** Exercises the athlete added himself, by id. See program/exercises.js. */
   customExercises: {},
+  /**
+   * Structured programs (core/plans.js). One entry per time through a program:
+   * { id, programId, startedAt, days:[weekday], swaps:{ gymId|'any' → { slotKey → exerciseId } } }
+   */
+  programLogs: [],
+  /** The log Today serves. null → the original program. */
+  activeLogId: null,
 };
 
 /** Migration chain: index N upgrades vN → vN+1. Append, never rewrite. */
@@ -51,6 +59,17 @@ const MIGRATIONS = [
       bodyweightLog: data.meta?.bodyweightLog ?? [],
       substitutions: data.meta?.substitutions ?? {},
       customExercises: data.meta?.customExercises ?? {},
+    },
+  }),
+  // v2 → v3: structured programs, their logs, machines. Nothing about sessions changes.
+  (data) => ({
+    ...data,
+    machines: Array.isArray(data.machines) ? data.machines : [],
+    pack: data.pack ?? null,
+    meta: {
+      ...(data.meta ?? {}),
+      programLogs: data.meta?.programLogs ?? [],
+      activeLogId: data.meta?.activeLogId ?? null,
     },
   }),
 ];
@@ -69,6 +88,7 @@ export function migrate(data) {
 }
 
 const isStr = (v) => typeof v === 'string' && v.length > 0;
+export const isPhoto = (v) => isStr(v) && /^data:image\/(jpeg|png|webp);base64,/.test(v);
 const isDate = (v) => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /** Validate one session record. Returns an array of problem strings (empty = ok). */
@@ -151,6 +171,19 @@ export function validateBackup(raw) {
     else cleanRoutes.push(r);
   });
 
+  const cleanMachines = [];
+  for (const m of Array.isArray(data.machines) ? data.machines : []) {
+    if (!isStr(m?.id) || !isStr(m?.name)) warnings.push('machine without an id or a name');
+    // Rendered as an <img> source, so nothing but an inline image may come in.
+    else cleanMachines.push({ ...m, photo: isPhoto(m.photo) ? m.photo : null });
+  }
+  let pack = null;
+  if (data.pack != null) {
+    const r = validatePack(data.pack);
+    if (r.ok) pack = r.pack;
+    else warnings.push(`programs file: ${r.errors[0]}`);
+  }
+
   if (clean.length === 0 && data.sessions.length > 0) {
     return { ok: false, errors: ['Every session in the backup failed validation'], warnings };
   }
@@ -163,13 +196,15 @@ export function validateBackup(raw) {
       ...data,
       sessions: clean,
       routes: cleanRoutes,
+      machines: cleanMachines,
+      pack,
       meta: { ...DEFAULT_META, ...(data.meta ?? {}) },
     }),
   };
 }
 
-/** Build the export envelope. `routes` is optional for callers that predate it. */
-export function buildBackup(meta, sessions, routesOrVersion, maybeVersion) {
+/** Build the export envelope. `routes` and `extra` are optional for callers that predate them. */
+export function buildBackup(meta, sessions, routesOrVersion, maybeVersion, { machines = [], pack = null } = {}) {
   const routes = Array.isArray(routesOrVersion) ? routesOrVersion : [];
   const appVersion = Array.isArray(routesOrVersion) ? maybeVersion : routesOrVersion;
   return {
@@ -180,6 +215,39 @@ export function buildBackup(meta, sessions, routesOrVersion, maybeVersion) {
     meta,
     sessions,
     routes,
+    machines,
+    pack,
+  };
+}
+
+const unionById = (current = [], incoming = []) => {
+  const byId = new Map(current.map((x) => [x.id, x]));
+  for (const x of incoming) {
+    const cur = byId.get(x.id);
+    if (!cur || (x.updatedAt ?? 0) > (cur.updatedAt ?? 0)) byId.set(x.id, x);
+  }
+  return [...byId.values()];
+};
+export { unionById };
+
+/**
+ * Settings for a merge import. What is on the phone wins, but anything an
+ * imported session points at (its gym, its program log, a custom exercise) has
+ * to come along, or that session arrives with dangling references.
+ */
+export function mergeMeta(current, incoming) {
+  return {
+    ...current,
+    startDate: current.startDate ?? incoming.startDate,
+    bodyweightKg: current.bodyweightKg ?? incoming.bodyweightKg,
+    onboarded: current.onboarded || incoming.onboarded,
+    gyms: unionById(current.gyms, incoming.gyms),
+    lastGymId: current.lastGymId ?? incoming.lastGymId ?? null,
+    customExercises: { ...(incoming.customExercises ?? {}), ...(current.customExercises ?? {}) },
+    increments: { ...(incoming.increments ?? {}), ...(current.increments ?? {}) },
+    substitutions: { ...(incoming.substitutions ?? {}), ...(current.substitutions ?? {}) },
+    programLogs: unionById(current.programLogs, incoming.programLogs),
+    activeLogId: current.activeLogId ?? incoming.activeLogId ?? null,
   };
 }
 
@@ -209,6 +277,9 @@ export function sessionIntegrity(session, program) {
   if (ref.dayKey && session.dayKey && ref.dayKey !== session.dayKey) {
     problems.push(`program reference says ${ref.dayKey}, session says ${session.dayKey}`);
   }
+
+  // A structured program's workouts are not in the original program's day list.
+  if (ref.logId) return { ok: problems.length === 0, problems };
 
   const letter = (snap.dayKey ?? session.dayKey ?? '').split(':')[1];
   const day = program?.liftDays?.[letter];

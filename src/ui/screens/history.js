@@ -7,6 +7,7 @@ import { adherence } from '../../core/stats.js';
 import { formatPace, paceSecPerKm } from '../../core/progression.js';
 import { sessionIntegrity } from '../../core/schema.js';
 import { getProgram } from '../../program/index.js';
+import { isPlanSession, logIdOf } from '../../core/plans.js';
 import { navigate } from '../../router.js';
 
 const summarise = (s) => {
@@ -18,20 +19,38 @@ const summarise = (s) => {
   }
   const sets = (s.entries ?? []).reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0);
   const first = (s.entries ?? [])[0];
-  return `${sets} set${sets === 1 ? '' : 's'}${first ? ` · ${fmtSets(first.sets, { max: 2 })}` : ''}`;
+  return `${sets} set${sets === 1 ? '' : 's'}${first ? ` · ${fmtSets(first.sets, { max: 2, rir: isPlanSession(s) })}` : ''}`;
 };
 
 export default function mountHistory(root) {
   const screen = el('div.screen');
   root.appendChild(screen);
+  let log = 'all'; // 'all' | 'runs' | 'old' | a program log's id
 
   const render = () => {
-    const { sessions } = store.getState();
+    const { sessions: all, meta } = store.getState();
+    const inLog = (s) => (log === 'all' ? true : log === 'runs' ? s.kind === 'run' : log === 'old' ? !isPlanSession(s) && s.kind !== 'run' : logIdOf(s) === log);
+    const sessions = all.filter(inLog);
     screen.textContent = '';
 
     append(screen, [
       el('header.page-head', null, el('h1.page-title', { text: 'History' })),
     ]);
+
+    // One log per program. Only worth a control once a program has been started.
+    if (meta.programLogs?.length) {
+      const chips = el('div.chips', { style: { marginBottom: '1.25rem' }, dataset: { logFilter: '' } });
+      const options = [['all', 'All'], ...[...meta.programLogs].reverse().map((l) => [l.id, store.logName(l.id)]), ['runs', 'Running'], ['old', store.logName(null)]];
+      for (const [key, label] of options) {
+        chips.appendChild(
+          onTap(el('button.chip', { type: 'button', text: label, 'aria-pressed': String(log === key) }), () => {
+            log = key;
+            render();
+          }),
+        );
+      }
+      screen.appendChild(chips);
+    }
 
     if (sessions.length === 0) {
       append(screen, [
@@ -97,6 +116,7 @@ export default function mountHistory(root) {
                 null,
                 el('div.listitem-title', { text: s.prescriptionSnapshot?.name ?? s.kind }),
                 el('div.listitem-sub.truncate', { text: summarise(s) }),
+                isPlanSession(s) ? el('div.xs.dim.truncate', { text: `${store.logName(logIdOf(s))} · week ${s.programRef.week}` }) : null,
               ),
               // A title that does not match its exercises is exactly the kind
               // of thing that should be visible here, not remembered.

@@ -8,6 +8,7 @@ import * as store from '../../data/store.js';
 import * as db from '../../data/db.js';
 import { exportBackup, importBackup, readFile, payloadText } from '../../data/backup.js';
 import { CURRENT_PROGRAM, getExercise } from '../../program/index.js';
+import { activeLog, planCursor } from '../../core/plans.js';
 import { APP_VERSION } from '../../version.js';
 import { trainingDate, formatRelativeDate } from '../../core/dates.js';
 import { navigate } from '../../router.js';
@@ -224,10 +225,22 @@ export default function mountSettings(root) {
         el('div.section-label', { text: 'Gyms' }),
         gyms.length ? gymList : null,
         el('p.xs.dim', {
-          text: 'Cable stacks, machines and Smith bars are not the same weight from one gym to the next, so their history is kept per gym — and per station within a gym. Barbells and dumbbells are shared. With two or more gyms, the Today card asks which one you are at.',
+          text: 'Cable stacks, machines and Smith bars are not the same weight from one gym to the next, so their history is kept per gym, and per machine within a gym. Barbells and dumbbells are shared. The Today screen asks which gym you are at.',
         }),
         onTap(el('button.btn.btn--ghost.btn--block.btn--sm', { type: 'button', text: '+ Add a gym' }), () =>
           textSheet({ title: 'Gym name', placeholder: 'e.g. Downtown', onSubmit: (v) => store.addGym(v) }),
+        ),
+      ),
+    );
+
+    // ---- MACHINES
+    const machines = state.machines.length;
+    blocks.appendChild(
+      el('div.stack', null,
+        el('div.section-label', { text: 'Machines' }),
+        onTap(
+          el('button.btn.btn--ghost.btn--block', { type: 'button', text: machines ? `${machines} machine${machines === 1 ? '' : 's'} and photos` : 'Machines and photos', dataset: { machines: '' } }),
+          () => navigate('/machines'),
         ),
       ),
     );
@@ -252,13 +265,30 @@ export default function mountSettings(root) {
       ),
     );
 
-    // ---- PROGRAM
+    // ---- PROGRAMS
+    const log = activeLog(meta);
+    const following = store.programOf(log);
+    if (following) {
+      const at = planCursor(sessions, log, following);
+      blocks.appendChild(
+        el('div.stack', null,
+          el('div.section-label', { text: 'Program' }),
+          el('div.card', { dataset: { following: '' } },
+            el('div.listitem-title', { text: store.logName(log.id) }),
+            el('div.small.muted', { style: { marginTop: '0.35rem' }, text: `Week ${at.week} of ${following.weeks} · ${at.completed} of ${at.total} workouts done` }),
+          ),
+        ),
+      );
+    }
+    blocks.appendChild(onTap(el('button.btn.btn--ghost.btn--block', { type: 'button', text: 'Programs', dataset: { programs: '' } }), () => navigate('/programs')));
+
+    // ---- THE ORIGINAL PROGRAM, and the running plan that lives in it
     const c = store.cursors();
     blocks.appendChild(
       el(
         'div.stack',
         null,
-        el('div.section-label', { text: 'Program' }),
+        el('div.section-label', { text: following ? 'Old program and 10K plan' : 'Program' }),
         el(
           'div.card',
           null,
@@ -374,7 +404,6 @@ export default function mountSettings(root) {
     blocks.appendChild(
       el('p.xs.dim.center', { style: { marginTop: '1rem' }, text: `Training · ${APP_VERSION}` }),
     );
-    void navigate;
   };
 
   render();

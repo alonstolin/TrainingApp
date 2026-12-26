@@ -15,6 +15,8 @@ import mountHistory from './ui/screens/history.js';
 import mountProgress from './ui/screens/progress.js';
 import mountSettings from './ui/screens/settings.js';
 import mountExercise from './ui/screens/exercise.js';
+import mountPrograms from './ui/screens/programs.js';
+import mountMachines from './ui/screens/machines.js';
 import { mountRoutes, mountRoutePlanner } from './ui/screens/routes.js';
 
 // ---------------------------------------------------------------------------
@@ -146,6 +148,8 @@ async function boot() {
   register('/history', mountHistory);
   register('/progress', mountProgress);
   register('/exercise/:id', mountExercise);
+  register('/programs', mountPrograms);
+  register('/machines', mountMachines);
   register('/routes', mountRoutes);
   register('/routes/:id', mountRoutePlanner);
   register('/settings', mountSettings);

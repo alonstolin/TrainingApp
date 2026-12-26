@@ -13,7 +13,7 @@
  */
 
 import { el, onTap, append, clear, fmtWeight, fmtSets, scrollTop } from '../dom.js';
-import { stepper, rpeRow, repRow, textSheet } from '../stepper.js';
+import { stepper, rpeRow, rirRow, repRow, textSheet } from '../stepper.js';
 import { startRest, stopRest, renderRest, holdTimer, keepAwake, unlockAudio } from '../timer.js';
 import { syncBottomChrome, revealBelowChrome } from '../chrome.js';
 import { runTracker, trackMapCard, geoSupported } from '../runtracker.js';
@@ -21,11 +21,14 @@ import { downsample } from '../../core/geo.js';
 import { openSheet, confirmSheet } from '../sheet.js';
 import { toast, undoToast } from '../toast.js';
 import * as store from '../../data/store.js';
-import { getExercise, allExercises, MUSCLE_LABELS } from '../../program/exercises.js';
+import { getExercise, allExercises, packExercises, MUSCLE_LABELS } from '../../program/exercises.js';
 import { formatRelativeDate, formatDuration } from '../../core/dates.js';
 import { paceSecPerKm, formatPace, effectiveLoad, e1rm, runLoadWarnings } from '../../core/progression.js';
+import { isPlanSession, nextPlanEntry } from '../../core/plans.js';
 import { sessionIntegrity } from '../../core/schema.js';
 import { getProgram } from '../../program/index.js';
+import { machineThumb, machineSheet } from '../machines.js';
+import { planPrescription } from '../planentry.js';
 import { navigate } from '../../router.js';
 
 // ---------------------------------------------------------------------------
@@ -81,8 +84,10 @@ function header(session, onFinish, onChange) {
       el('div.page-sub', {
         text: [
           formatRelativeDate(session.date),
+          snap.plan ? `${store.logName(snap.plan.logId)} · week ${snap.plan.week}` : null,
+          snap.weekLabel,
           snap.role ? snap.role + (snap.role === 'deload' ? '' : ' week') : snap.weekInMeso ? `week ${snap.weekInMeso}` : null,
-          !snap.role && snap.isDeload ? 'deload' : null,
+          !snap.role && !snap.plan && snap.isDeload ? 'deload' : null,
           snap.focus,
         ]
           .filter(Boolean)
@@ -103,7 +108,7 @@ function header(session, onFinish, onChange) {
  * @param o { title, subtitle, sections, modality, muscle, onPick(exercise) }
  *        `sections` are pinned above the search results (e.g. Recommended).
  */
-function exercisePicker({ title, subtitle, sections = [], modality = 'lift', muscle = null, excludeId = null, onPick }) {
+function exercisePicker({ title, subtitle, sections = [], modality = 'lift', muscle = null, excludeId = null, catalogue = allExercises(), onPick }) {
   let close = () => {};
   const pick = (e) => {
     close();
@@ -124,7 +129,7 @@ function exercisePicker({ title, subtitle, sections = [], modality = 'lift', mus
       () => pick(e),
     );
 
-  const pool = Object.values(allExercises()).filter(
+  const pool = Object.values(catalogue).filter(
     (e) => !e.retired && e.modality === modality && e.modality !== 'run' && e.id !== excludeId,
   );
   const pinnedIds = new Set(sections.flatMap((sec) => sec.items.map((e) => e.id)));
@@ -283,6 +288,10 @@ function customExerciseSheet({ name = '', muscle = null, modality = 'lift', onCr
  * standing: "always at this gym".
  */
 function swapSheet(session, entry, snapEntry, onDone) {
+  if (isPlanSession(session)) {
+    planSwapSheet(session, entry, snapEntry, onDone);
+    return;
+  }
   const ex = getExercise(entry.exerciseId);
   const original = entry.swappedFrom ?? entry.exerciseId;
   const originalEx = getExercise(original);
@@ -335,11 +344,50 @@ function swapSheet(session, entry, snapEntry, onDone) {
   });
 }
 
+/** What a structured program's workouts pick from: its own exercises and yours. */
+const planCatalogue = () => ({
+  ...packExercises(),
+  ...Object.fromEntries(Object.entries(allExercises()).filter(([, e]) => e.custom)),
+});
+
+/** Swap one line of a structured program: the book's substitutes first. */
+function planSwapSheet(session, entry, snapEntry, onDone) {
+  const ex = getExercise(entry.exerciseId);
+  const original = getExercise(entry.swappedFrom ?? entry.exerciseId);
+  const apply = (e, standing) => {
+    store.swapPlanExercise(session.id, entry.entryId, e.id, { standing });
+    toast(e.id === original.id ? `Back to ${e.short}` : `Swapped to ${e.short}`);
+    onDone();
+  };
+  const at = session.gymId != null ? ` at ${store.gymName(session.gymId)}` : '';
+  exercisePicker({
+    title: `Swap ${ex.short}`,
+    subtitle: 'Sets, reps and effort stay the same. The weights come from the exercise you pick.',
+    excludeId: entry.exerciseId,
+    catalogue: planCatalogue(),
+    muscle: original.muscle,
+    sections: [
+      { label: 'In the program', items: entry.swappedFrom ? [original] : [] },
+      { label: 'The program’s substitutes', items: (snapEntry.alternatives ?? []).filter((id) => id !== entry.exerciseId).map(getExercise) },
+    ],
+    onPick: (e) =>
+      openSheet({
+        title: e.id === original.id ? `Back to ${e.short}` : `${e.short} instead of ${original.short}`,
+        actions: [
+          { label: 'Just today', onSelect: () => apply(e, false) },
+          { label: `For the rest of this program${at}`, onSelect: () => apply(e, true) },
+          { label: 'Cancel', variant: 'ghost' },
+        ],
+      }),
+  });
+}
+
 /** Append an exercise to the session — for when a set is already logged. */
 function addExerciseSheet(session, onDone) {
   exercisePicker({
     title: 'Add an exercise',
-    subtitle: 'Appended to the end of this session, three sets by default.',
+    subtitle: 'Appended to the end of this session.',
+    ...(isPlanSession(session) ? { catalogue: planCatalogue() } : {}),
     modality: session.kind === 'core' ? 'core' : 'lift',
     onPick: (e) => {
       store.addEntry(session.id, e.id);
@@ -442,7 +490,7 @@ function finishFlow(session, { onDone }) {
 const TYPE_LABEL = { top: 'TOP', probe: 'PROBE', backoff: 'BACK-OFF', warmup: 'WARMUP' };
 
 /** How a logged set reads in the list. */
-function setSummary(s, ex) {
+function setSummary(s, ex, rir = false) {
   const bw = ex.loadModel === 'bodyweight_plus' ? '+' : '';
   if (ex.metric === 'time') return `${s.seconds ?? s.targetSeconds ?? '—'}s`;
   if (ex.metric === 'weight_time') {
@@ -450,7 +498,7 @@ function setSummary(s, ex) {
   }
   if (ex.metric === 'reps') return `${s.reps ?? s.targetReps ?? '—'} reps`;
   if (s.done) {
-    return `${s.weightKg != null ? fmtWeight(s.weightKg) + bw : ''}${s.weightKg != null ? ' × ' : ''}${s.reps ?? '—'}${s.rpe ? ` @ ${s.rpe}` : ''}`;
+    return `${s.weightKg != null ? fmtWeight(s.weightKg) + bw : ''}${s.weightKg != null ? ' × ' : ''}${s.reps ?? '—'}${s.rpe ? (rir ? ` · RIR ${10 - s.rpe}` : ` @ ${s.rpe}`) : ''}${s.technique ? ' +' : ''}`;
   }
   return `${s.weightKg != null ? fmtWeight(s.weightKg) + bw : '—'} × ${s.targetReps ?? '—'}`;
 }
@@ -459,13 +507,13 @@ function setSummary(s, ex) {
  * The editor for one pending set, by the exercise's metric. Returns the fields
  * to render and a `read()` that yields the values to log (or a reason not to).
  */
-function setEditor(ex, current, { liveTimer }) {
-  const draft = { weightKg: current.weightKg, reps: current.targetReps ?? null, rpe: null, seconds: null };
+function setEditor(ex, current, { liveTimer, rir = false, technique = null }) {
+  const draft = { weightKg: current.weightKg, reps: current.targetReps ?? null, rpe: null, seconds: null, technique: false };
   const isBw = ex.loadModel === 'bodyweight_plus';
   const wantsWeight = ex.metric === 'weight_reps' || ex.metric === 'weight_time';
   const wantsReps = ex.metric === 'weight_reps' || ex.metric === 'reps';
   const wantsTime = ex.metric === 'time' || ex.metric === 'weight_time';
-  const wantsRpe = ex.metric === 'weight_reps' && current.rpeTarget !== 10;
+  const wantsRpe = ex.metric === 'weight_reps' && (rir || current.rpeTarget !== 10);
 
   const fields = el('div.stack');
   const weightStepper = wantsWeight
@@ -519,13 +567,21 @@ function setEditor(ex, current, { liveTimer }) {
       el(
         'div',
         null,
-        el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, 'RPE'),
-        rpeRow({ value: null, target: current.rpeTarget, onChange: (v) => { draft.rpe = v; } }),
+        el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, rir ? 'Reps in reserve (RIR)' : 'RPE'),
+        (rir ? rirRow : rpeRow)({ value: null, target: current.rpeTarget, onChange: (v) => { draft.rpe = v; } }),
       ),
     );
   } else if (ex.metric === 'weight_reps' && current.rpeTarget === 10) {
     fields.appendChild(el('p.xs.dim', { text: 'Last set: to failure. Logged as RPE 10.' }));
     draft.rpe = 10;
+  }
+  if (technique) {
+    const chip = el('button.chip', { type: 'button', text: `Did it: ${technique}`, 'aria-pressed': 'false', dataset: { technique: '' } });
+    onTap(chip, () => {
+      draft.technique = !draft.technique;
+      chip.setAttribute('aria-pressed', String(draft.technique));
+    });
+    fields.appendChild(el('div', null, el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, 'After this set'), chip));
   }
 
   return {
@@ -542,7 +598,9 @@ function setEditor(ex, current, { liveTimer }) {
         if (!secs) return { error: 'Start the timer first' };
         out.seconds = secs;
       }
+      if (rir && wantsReps && wantsWeight && draft.weightKg == null) return { error: 'Add the weight first' };
       if (ex.metric === 'weight_reps') out.rpe = draft.rpe;
+      if (draft.technique) out.technique = true;
       return { values: out };
     },
   };
@@ -552,6 +610,7 @@ function mountLift(screen, session, ctx) {
   let activeEntry = 0;
   let activeSet = null;
   let liveTimer = null;
+  const plan = isPlanSession(session);
 
   // Resume where you left off rather than at the top.
   const firstUnfinished = session.entries.findIndex((e) => e.sets.some((s) => !s.done));
@@ -606,7 +665,25 @@ function mountLift(screen, session, ctx) {
 
     // ---- prescription
     const ref = snapEntry.reference;
-    body.appendChild(
+    const reread = () => {
+      activeSet = null;
+      render();
+    };
+    if (plan) {
+      body.appendChild(
+        planPrescription({
+          session, entry, snapEntry, ex,
+          onMachine: () => machineSheet(session, entry, reread),
+          onSwap: () => swapSheet(session, entry, snapEntry, reread),
+          onAdd: () =>
+            addExerciseSheet(session, () => {
+              activeEntry = session.entries.length - 1;
+              reread();
+              scrollTop();
+            }),
+        }),
+      );
+    } else body.appendChild(
       el(
         'div.stack',
         null,
@@ -687,7 +764,7 @@ function mountLift(screen, session, ctx) {
     entry.sets.forEach((s, i) => {
       const isActive = s.setId === activeSet;
       const typeLabel = TYPE_LABEL[s.type] ?? '';
-      const main = setSummary(s, ex);
+      const main = setSummary(s, ex, plan);
 
       const row = el(
         `button.setrow${s.done ? '.setrow--done' : ''}${isActive && !s.done ? '.setrow--active' : ''}`,
@@ -700,7 +777,7 @@ function mountLift(screen, session, ctx) {
           el('div.setrow-sub', {
             text: s.done
               ? typeLabel || 'logged'
-              : [typeLabel, s.rpeTarget ? (s.rpeTarget === 10 ? 'to failure' : `target RPE ${s.rpeTarget}`) : null]
+              : [typeLabel, s.rpeTarget ? (plan ? `target RIR ${10 - s.rpeTarget}` : s.rpeTarget === 10 ? 'to failure' : `target RPE ${s.rpeTarget}`) : null]
                   .filter(Boolean)
                   .join(' · ') || 'to do',
           }),
@@ -755,6 +832,8 @@ function mountLift(screen, session, ctx) {
     // ---- editor for the active set
     if (current && !current.done) {
       const editor = setEditor(ex, current, {
+        rir: plan,
+        technique: plan && current === entry.sets.at(-1) ? snapEntry.technique : null,
         liveTimer: (o) => {
           liveTimer = holdTimer(o);
           return { node: liveTimer, getSeconds: () => liveTimer.getSeconds() };
@@ -780,11 +859,20 @@ function mountLift(screen, session, ctx) {
               store.logSet(session.id, entry.entryId, current.setId, r.values);
 
               const rest = snapEntry.restSec ?? (entry.group === 'core' ? 45 : 120);
-              startRest(rest, ex.short);
+              // A superset's first half has no rest: straight on to its partner.
+              if (rest > 0) startRest(rest, ex.short);
+              else stopRest();
 
               // Auto-advance: next set here, else the next unfinished exercise.
               const next = entry.sets.find((s) => !s.done);
-              if (next) activeSet = next.setId;
+              if (plan) {
+                const ni = nextPlanEntry(session.entries, activeEntry);
+                if (ni >= 0 && ni !== activeEntry) {
+                  activeEntry = ni;
+                  scrollTop();
+                }
+                activeSet = null;
+              } else if (next) activeSet = next.setId;
               else {
                 const ni = session.entries.findIndex((e, i) => i > activeEntry && e.sets.some((s) => !s.done));
                 if (ni >= 0) {
@@ -797,6 +885,7 @@ function mountLift(screen, session, ctx) {
               undoToast(`Set ${idx + 1} logged`, () => {
                 store.unlogSet(session.id, entry.entryId, current.setId);
                 stopRest();
+                activeEntry = session.entries.indexOf(entry);
                 activeSet = current.setId;
                 render();
               });
@@ -1259,9 +1348,14 @@ function renderCompleted(screen, session, teardownCompleted = []) {
           'div.row-between',
           null,
           el('div.listitem-title', { text: ex.name + (entry.group === 'core' ? ' · core' : '') + (entry.swappedFrom ? ' · swapped in' : '') }),
+          entry.machineId || (entry.slotKey && ex.gymSpecific)
+            ? onTap(el('button.exline-photo', { type: 'button', 'aria-label': 'Machine', dataset: { machinePhoto: '' } }, machineThumb(store.machineById(entry.machineId))), () =>
+                machineSheet(session, entry, () => renderCompleted(screen, session, teardownCompleted)))
+            : null,
           best.v && ex.metric === 'weight_reps' ? el('span.small.dim.num', { text: `e1RM ${Math.round(best.v)}kg` }) : null,
         ),
-        el('div.small.muted.num', { style: { marginTop: '0.35rem' }, text: fmtSets(entry.sets, { max: 12 }) }),
+        el('div.small.muted.num', { style: { marginTop: '0.35rem' }, text: fmtSets(entry.sets, { max: 12, rir: isPlanSession(session) }) }),
+        entry.machineId ? el('div.xs.dim', { text: store.machineName(entry.machineId) }) : null,
       ),
     );
   }

@@ -13,7 +13,7 @@
  */
 
 // <<<GENERATED-VERSION-START>>>
-const VERSION = '2026.10.03-d98e02f1';
+const VERSION = '2026.12.26-53e7a7ec';
 // <<<GENERATED-VERSION-END>>>
 
 const CACHE = `training-${VERSION}`;
@@ -56,11 +56,13 @@ const PRECACHE = [
   './assets/icons/icon-512.png',
   './index.html',
   './manifest.webmanifest',
+  './pw.tmp.config.js',
   './src/core/attendance.js',
   './src/core/calendar.js',
   './src/core/dates.js',
   './src/core/geo.js',
   './src/core/ids.js',
+  './src/core/plans.js',
   './src/core/prescribe.js',
   './src/core/progression.js',
   './src/core/routes.js',
@@ -80,11 +82,18 @@ const PRECACHE = [
   './src/ui/chart.js',
   './src/ui/chrome.js',
   './src/ui/dom.js',
+  './src/ui/machines.js',
   './src/ui/map.js',
+  './src/ui/photo.js',
+  './src/ui/planentry.js',
+  './src/ui/planprogress.js',
   './src/ui/runtracker.js',
   './src/ui/screens/calendar.js',
   './src/ui/screens/exercise.js',
   './src/ui/screens/history.js',
+  './src/ui/screens/machines.js',
+  './src/ui/screens/plan-today.js',
+  './src/ui/screens/programs.js',
   './src/ui/screens/progress.js',
   './src/ui/screens/routes.js',
   './src/ui/screens/session.js',
@@ -94,6 +103,7 @@ const PRECACHE = [
   './src/ui/stepper.js',
   './src/ui/timer.js',
   './src/ui/toast.js',
+  './src/ui/todayparts.js',
   './src/version.js',
   './styles/base.css',
   './styles/components.css',

@@ -27,7 +27,8 @@ import {
 import { attendanceLedger, shortfallByMuscle } from '../src/core/attendance.js';
 import { startOfWeek, addDays, daysBetween, formatDuration, trainingDate } from '../src/core/dates.js';
 import { PROGRAMS, CURRENT_PROGRAM, getExercise, MAIN_LIFTS, MUSCLE_LABELS } from '../src/program/index.js';
-import { setIncrementOverrides } from '../src/program/exercises.js';
+import { setIncrementOverrides, setCustomExercises, setPackExercises } from '../src/program/exercises.js';
+import { withoutPlanSessions, logIdOf, planCursor, findProgram, logProgress, activeLog } from '../src/core/plans.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -79,7 +80,10 @@ if (!v.ok) {
   console.error('backup did not validate:', v.errors.join('; '));
   process.exit(1);
 }
-const { meta, sessions, routes = [] } = v.data;
+const { meta, routes = [], pack = null, machines = [] } = v.data;
+// The rules below are the original program's. Structured programs have their
+// own logs and their own rule, and get their own section.
+const sessions = withoutPlanSessions(v.data.sessions);
 // Sessions validateBackup threw out are NOT silently missing from the review:
 // a report computed on a subset would understate adherence and could invent a
 // gap. They are reported here and again under Data quality.
@@ -91,6 +95,8 @@ const program = PROGRAMS[meta.programVersion] ?? CURRENT_PROGRAM;
 // installs them at boot (data/store.js). Without this the reference maths here
 // would move loads in catalogue steps and disagree with what the app prescribed.
 setIncrementOverrides(meta.increments);
+setCustomExercises(meta.customExercises);
+setPackExercises(pack?.exercises);
 
 // The log is kept in LOCAL training dates (with a 03:00 rollover), so the end
 // of the period has to be one too. Slicing the UTC date out of `exportedAt`
@@ -99,6 +105,10 @@ const today = v.data.exportedAt ? trainingDate(new Date(v.data.exportedAt)) : tr
 const since = flags['--since'] ?? meta.v3StartedAt?.date ?? addDays(today, -56);
 const outDir = flags['--out'] ?? path.join(ROOT, 'coach', 'reports');
 const toStdout = !!flags['--stdout'];
+const logs = meta.programLogs ?? [];
+// The day the original program stopped being the one followed, if it has:
+// weeks after it owe it nothing, so they must not read as missed.
+const oldUntil = logs.map((l) => l.startedAt).sort()[0] ?? today;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -112,6 +122,7 @@ const fmt = (n, d = 1) => (n == null || Number.isNaN(n) ? '—' : Number(n).toFi
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 const gymName = (id) => (id == null ? '' : (meta.gyms ?? []).find((g) => g.id === id)?.name ?? 'deleted gym');
 const weeksIn = Math.max(1, Math.round(daysBetween(since, today) / 7));
+const liftWeeks = logs.length ? Math.max(0, Math.round(daysBetween(since, oldUntil) / 7)) : weeksIn;
 const lines = [];
 const h = (level, text) => lines.push('', `${'#'.repeat(level)} ${text}`, '');
 const p = (text) => lines.push(text, '');
@@ -122,7 +133,12 @@ const table = (head, rows) => {
   lines.push('');
 };
 const fired = [];
-const flagIt = (kind, text) => fired.push({ kind, text });
+// Lifting rules argue about the original program's loads and volume. Once a
+// structured program is being followed there is nothing left for them to change.
+const LIFT_RULES = new Set(['stall', 'watch', 'deload', 'volume', 'core', 'accessory']);
+const flagIt = (kind, text) => {
+  if (!activeLog(meta) || !LIFT_RULES.has(kind)) fired.push({ kind, text });
+};
 
 // ---------------------------------------------------------------------------
 // 1. Header
@@ -138,6 +154,42 @@ p(
 );
 
 // ---------------------------------------------------------------------------
+// Structured programs
+// ---------------------------------------------------------------------------
+
+if (logs.length) {
+  h(2, 'Structured programs');
+  const index = new Map();
+  for (const s of v.data.sessions.filter((x) => logIdOf(x) && x.status === 'completed').sort((a, b) => (a.date < b.date ? 1 : -1))) {
+    for (const e of s.entries ?? []) {
+      if (!e.sets?.some((x) => x.done)) continue;
+      if (!index.has(e.exerciseId)) index.set(e.exerciseId, []);
+      index.get(e.exerciseId).push({ sessionId: s.id, date: s.date, sets: e.sets, gymId: s.gymId ?? null, logId: logIdOf(s), slotKey: e.slotKey ?? null, machineId: e.machineId ?? null });
+    }
+  }
+  const setText = (s) => (s?.reps ? `${fmt(s.weightKg ?? 0, 2)} kg × ${s.reps}` : s?.seconds ? `${s.seconds}s` : '—');
+  for (const log of logs) {
+    const plan = findProgram(pack, log.programId);
+    if (!plan) {
+      p(`_${log.programId}: its programs file is not in this backup_`);
+      continue;
+    }
+    const c = planCursor(v.data.sessions, log, plan);
+    h(3, `${plan.name}, started ${log.startedAt}${activeLog(meta)?.id === log.id ? ' (following)' : ''}`);
+    p(`${c.finished ? 'Finished' : `Week ${c.week} of ${plan.weeks}`} · ${c.completed} of ${c.total} workouts done, ${c.skipped} skipped.`);
+    table(
+      ['Workout', 'Exercise', 'Machine', 'Times', 'First', 'Latest'],
+      logProgress(index, log, plan).flatMap((w) =>
+        w.slots.filter((x) => x.count).map((x) => [
+          w.name, getExercise(x.exerciseId).name, x.machineId ? (machines.find((m) => m.id === x.machineId)?.name ?? 'removed machine') : '', x.count, setText(x.first), setText(x.latest),
+        ]),
+      ),
+    );
+  }
+  p(`First and latest are the best set on the machine used now. Everything about lifting below is the original program, up to ${oldUntil}; running is current.`);
+}
+
+// ---------------------------------------------------------------------------
 // 2. Adherence
 // ---------------------------------------------------------------------------
 
@@ -146,7 +198,7 @@ const count = (kind, list) => list.filter((s) => s.kind === kind).length;
 table(
   ['Track', 'Done', 'Skipped', 'Planned', 'Rate'],
   [
-    ['Lifts', count('lift', period.filter((s) => s.dayKey !== 'lift:E')), count('lift', skipped), weeksIn * program.liftsPerWeek, pct(count('lift', period.filter((s) => s.dayKey !== 'lift:E')), weeksIn * program.liftsPerWeek)],
+    ['Lifts', count('lift', period.filter((s) => s.dayKey !== 'lift:E')), count('lift', skipped), liftWeeks * program.liftsPerWeek, pct(count('lift', period.filter((s) => s.dayKey !== 'lift:E')), liftWeeks * program.liftsPerWeek)],
     ['Bonus day', count('lift', period.filter((s) => s.dayKey === 'lift:E')), '—', 'optional', '—'],
     ['Runs', count('run', period), count('run', skipped), weeksIn * 2, pct(count('run', period), weeksIn * 2)],
     ['Core (standalone)', count('core', period), count('core', skipped), 'optional', '—'],
@@ -444,7 +496,7 @@ p(
 const ledgerFrom = meta.v3StartedAt?.date;
 if (!ledgerFrom) p('_no v3 start recorded in the backup_');
 else {
-  const ledger = attendanceLedger(sessions, { from: ledgerFrom, to: today, meta });
+  const ledger = attendanceLedger(sessions, { from: ledgerFrom, to: oldUntil, meta });
 
   h(3, 'Sessions per week');
   table(

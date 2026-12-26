@@ -25,9 +25,8 @@ export const acceptBodyweight = async (page) => {
 
 /** Open the "anything you could do today" sheet, whatever today happens to be. */
 export const openAlternatives = async (page) => {
-  const other = page.locator('button', { hasText: 'Something else' });
-  if (await other.count()) await other.click();
-  else await page.locator('button', { hasText: 'Train something anyway' }).click();
+  // One locator that waits: counting first races the app's boot after a reload.
+  await page.locator('button', { hasText: /Something else|Train something anyway/ }).first().click();
   await expect(page.locator('.sheet')).toBeVisible();
 };
 

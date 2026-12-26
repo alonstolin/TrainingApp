@@ -12,14 +12,17 @@
 
 const DB_NAME = 'training-app';
 // v2 added the routes store. onupgradeneeded only creates what is missing, so
-// an upgrade from v1 keeps every session exactly where it was.
-const DB_VERSION = 2;
+// an upgrade keeps every session exactly where it was. v3 added machines (with
+// their photos) and packs (the imported programs file).
+const DB_VERSION = 3;
 
 export const STORES = {
   sessions: 'sessions',
   meta: 'meta',
   backups: 'backups',
   routes: 'routes',
+  machines: 'machines',
+  packs: 'packs',
 };
 
 let dbPromise = null;
@@ -49,6 +52,12 @@ export function openDb() {
       }
       if (!db.objectStoreNames.contains(STORES.routes)) {
         db.createObjectStore(STORES.routes, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORES.machines)) {
+        db.createObjectStore(STORES.machines, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORES.packs)) {
+        db.createObjectStore(STORES.packs, { keyPath: 'id' });
       }
       void ev;
     };
@@ -156,5 +165,5 @@ export async function storageEstimate() {
 
 /** Nuclear option, exposed in Settings. Never called automatically. */
 export async function wipeAll() {
-  await Promise.all([clear(STORES.sessions), clear(STORES.meta), clear(STORES.backups), clear(STORES.routes)]);
+  await Promise.all(Object.values(STORES).map(clear));
 }

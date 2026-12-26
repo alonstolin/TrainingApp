@@ -1,37 +1,23 @@
 /** Today — the home screen. What to do right now, and one big button to start it. */
 
-import { el, onTap, append, fmtSets } from '../dom.js';
+import { el, onTap, append } from '../dom.js';
 import { openSheet } from '../sheet.js';
 import { stepper } from '../stepper.js';
 import { toast } from '../toast.js';
-import { unlockAudio } from '../timer.js';
+import { begin, sessionCard, notices, resumeBlock, loggedToday, programsButton, routesFor } from '../todayparts.js';
+import { renderPlanToday } from './plan-today.js';
 import * as store from '../../data/store.js';
 import { CURRENT_PROGRAM } from '../../program/index.js';
 import { MUSCLE_LABELS } from '../../program/exercises.js';
 import { resolveToday, alternatives, overlapWarning } from '../../core/schedule.js';
+import { activeLog } from '../../core/plans.js';
 import { weekPicture } from '../../core/attendance.js';
 import { runLoadWarnings } from '../../core/progression.js';
 import { getExercise } from '../../program/exercises.js';
-import { backupNudge } from '../../data/backup.js';
 import { trainingDate, formatRelativeDate, dayName } from '../../core/dates.js';
 import { navigate } from '../../router.js';
-import { routeFitCard } from './routes.js';
 
-const TRACK_LABEL = { lift: 'Lift', run: 'Run', core: 'Core' };
 const ROLE_LABEL = { probe: 'probe week', test: 'test week', deload: 'deload' };
-
-function begin(resolved, extra = {}) {
-  unlockAudio(); // must happen inside a user gesture or the rest-timer beep stays muted
-  const { meta } = store.getState();
-  const c = store.cursors();
-  const session = store.startSession(resolved, {
-    mesocycle: c.mesocycle,
-    bodyweightKg: meta.bodyweightKg,
-    gymId: meta.lastGymId ?? null,
-    ...extra,
-  });
-  navigate(`/session/${session.id}`);
-}
 
 /**
  * Start a session. On days with a bodyweight-plus lift the bodyweight is asked
@@ -165,69 +151,6 @@ function chooseOther(state, onDone) {
   });
 }
 
-function sessionCard(card, { hero = false } = {}) {
-  const s = card.session;
-
-  const kicker = el(
-    'div.hero-kicker',
-    null,
-    el('span.eyebrow', { text: TRACK_LABEL[card.track] ?? '' }),
-    s.isDeload ? el('span.pill.pill--deload', { text: 'DELOAD' }) : null,
-    s.entries?.some((e) => e.tier === 'T1') ? el('span.pill.pill--t1', { text: 'HEAVY' }) : null,
-    s.isGoal ? el('span.pill.pill--good', { text: 'GOAL' }) : null,
-    s.isDown ? el('span.pill.pill--warn', { text: 'DOWN WEEK' }) : null,
-    card.offSchedule
-      ? el('span.pill.pill--warn', { text: `WAS ${dayName(trainingDate()).toUpperCase()}'S` })
-      : null,
-  );
-
-  const body = el(
-    hero ? 'div.hero' : 'div.card',
-    null,
-    kicker,
-    el('div.hero-title', { text: s.name }),
-    s.focus ? el('div.hero-focus', { text: s.focus }) : null,
-    s.kind === 'run' ? el('div.hero-focus', { text: `Target: ${s.label}` }) : null,
-    s.kind === 'lift'
-      ? el(
-          'ul.stack',
-          { style: { marginTop: '0.9rem', gap: '0.25rem' } },
-          ...s.entries
-            .filter((e) => e.group !== 'core')
-            .slice(0, 8)
-            .map((e) =>
-              el(
-                'li.row-between.small',
-                null,
-                el('span.truncate.grow', { text: e.name }),
-                el('span.dim.num', { text: e.label.replace(/ @ RPE.*| · last set.*| · race week.*/, '') }),
-              ),
-            ),
-          // Core rides at the end of this day; one line, not five.
-          s.entries.some((e) => e.group === 'core')
-            ? el(
-                'li.row-between.small',
-                null,
-                el('span.truncate.grow.muted', { text: `+ Core — phase ${s.corePhase ?? ''}`.trim() }),
-                el('span.dim.num', { text: `${s.entries.filter((e) => e.group === 'core').length} moves` }),
-              )
-            : null,
-        )
-      : null,
-    s.kind === 'core'
-      ? el(
-          'ul.stack',
-          { style: { marginTop: '0.9rem', gap: '0.25rem' } },
-          ...s.entries.map((e) =>
-            el('li.row-between.small', null, el('span.truncate.grow', { text: e.name }), el('span.dim.num', { text: e.label })),
-          ),
-        )
-      : null,
-  );
-
-  return body;
-}
-
 /**
  * The week in one line, expanding into direct sets per muscle: done (solid)
  * plus still ahead in the projection (light), against the band (shaded). A
@@ -281,15 +204,16 @@ function weekLine(state) {
   );
 }
 
-/** The saved routes that fit a run card's target; planning one comes back here. */
-const routesFor = (card) => el('div.card', null, routeFitCard(card.session.target, { back: 'today' }));
-
 export default function mountToday(root) {
   const screen = el('div.screen');
   root.appendChild(screen);
 
   const rerender = () => {
-    const state = store.getState();
+    if (activeLog(store.getState().meta)) {
+      renderPlanToday(screen, rerender);
+      return;
+    }
+    const state = store.baseState();
     const today = resolveToday(state, CURRENT_PROGRAM);
     screen.textContent = '';
 
@@ -330,6 +254,20 @@ export default function mountToday(root) {
     const blocks = el('div.stack-lg');
     screen.appendChild(blocks);
 
+    // ---- the structured programs: load the file, or pick one
+    if (!today.resume) {
+      blocks.appendChild(
+        el(
+          'div.banner.banner--info',
+          { dataset: { programsBanner: '' } },
+          el('span.grow.small', {
+            text: state.pack ? 'Your structured programs are loaded. Pick the one to follow.' : 'Structured programs can run here, each with its own log.',
+          }),
+          onTap(el('button.btn.btn--sm', { type: 'button', text: state.pack ? 'Choose' : 'Set up' }), () => navigate('/programs')),
+        ),
+      );
+    }
+
     // ---- first-run: bodyweight is required for honest weighted pull-up numbers
     if (state.meta.bodyweightKg == null) {
       blocks.appendChild(
@@ -344,85 +282,10 @@ export default function mountToday(root) {
       );
     }
 
-    // ---- one-time: previous lower-limb injury (SYNTHESIS §3.4)
-    if (state.meta.priorLowerLimbInjury == null) {
-      const ask = () =>
-        openSheet({
-          title: 'One question about your running',
-          subtitle:
-            'Have you had a lower-limb running injury before — shin, knee, Achilles or calf, foot? A previous injury is the one predictor found in every novice-runner study, and it makes the distance rules stricter.',
-          actions: [
-            { label: 'Yes, I have', onSelect: () => store.setMeta({ priorLowerLimbInjury: true }) },
-            { label: 'No', onSelect: () => store.setMeta({ priorLowerLimbInjury: false }) },
-            { label: 'Later', variant: 'ghost' },
-          ],
-        });
-      blocks.appendChild(
-        el(
-          'div.banner.banner--info',
-          null,
-          el('span.grow.small', { text: 'One question about previous running injuries sets how cautious the distance rules are.' }),
-          onTap(el('button.btn.btn--sm', { type: 'button', text: 'Answer' }), ask),
-        ),
-      );
-    }
-
-    // ---- backup nudge
-    const nudge = backupNudge(state.meta);
-    if (nudge) {
-      blocks.appendChild(
-        el(
-          'div.banner.banner--warn',
-          null,
-          el('span.grow.small', { text: nudge }),
-          onTap(el('button.btn.btn--sm', { type: 'button', text: 'Back up' }), () => navigate('/settings')),
-        ),
-      );
-    }
+    append(blocks, notices(state));
 
     // ---- resume
-    if (today.resume) {
-      const r = today.resume;
-      const logged = (r.entries ?? []).reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
-      blocks.appendChild(
-        el(
-          'div.stack',
-          null,
-          el(
-            'div.card.card--accent',
-            null,
-            el('div.eyebrow', { text: 'Unfinished' }),
-            el('div.hero-title', { text: r.prescriptionSnapshot?.name ?? r.kind }),
-            el('div.small.muted', {
-              text: `${formatRelativeDate(r.date)} · ${logged} set${logged === 1 ? '' : 's'} logged`,
-            }),
-          ),
-          onTap(
-            el('button.btn.btn--primary.btn--xl.btn--block', { type: 'button', text: 'Resume session' }),
-            () => navigate(`/session/${r.id}`),
-          ),
-          onTap(
-            el('button.btn.btn--ghost.btn--block', { type: 'button', text: 'Discard it' }),
-            () =>
-              openSheet({
-                title: 'Discard this session?',
-                subtitle: `${logged} logged set${logged === 1 ? '' : 's'} will be deleted. This cannot be undone.`,
-                actions: [
-                  {
-                    label: 'Discard',
-                    variant: 'danger',
-                    onSelect: () => {
-                      store.abandonSession(r.id);
-                      toast('Session discarded');
-                    },
-                  },
-                  { label: 'Keep it', variant: 'ghost' },
-                ],
-              }),
-          ),
-        ),
-      );
-    }
+    if (today.resume) blocks.appendChild(resumeBlock(today.resume));
 
     // ---- catch-up prompt
     if (!today.resume && today.needsCatchUp) {
@@ -635,36 +498,9 @@ export default function mountToday(root) {
     }
 
     // ---- what you did today
-    if (today.completedToday.length) {
-      const group = el('div.stack', null, el('div.section-label', { text: 'Logged today' }));
-      const list = el('div.listgroup');
-      for (const s of today.completedToday) {
-        const summary =
-          s.kind === 'run'
-            ? `${s.run?.distanceKm ?? '?'}km`
-            : s.status === 'skipped'
-              ? 'Skipped'
-              : fmtSets((s.entries ?? []).flatMap((e) => e.sets), { max: 3 });
-        list.appendChild(
-          onTap(
-            el(
-              'button.listitem',
-              { type: 'button' },
-              el(`span.listitem-mark.listitem-mark--${s.status === 'skipped' ? 'skipped' : s.kind}`),
-              el(
-                'span.grow',
-                null,
-                el('div.listitem-title', { text: s.prescriptionSnapshot?.name ?? s.kind }),
-                el('div.listitem-sub.truncate', { text: summary }),
-              ),
-            ),
-            () => navigate(`/session/${s.id}`),
-          ),
-        );
-      }
-      group.appendChild(list);
-      blocks.appendChild(group);
-    }
+    if (today.completedToday.length) blocks.appendChild(loggedToday(today.completedToday));
+
+    blocks.appendChild(programsButton());
   };
 
   rerender();

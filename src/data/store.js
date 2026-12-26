@@ -21,9 +21,12 @@ import { deriveCursors, makeHistoryLookup } from '../core/schedule.js';
 import { resolveBlock, weekModifier } from '../core/prescribe.js';
 import { backoffLoad, loadFromReference, e1rm, effectiveLoad } from '../core/progression.js';
 import {
-  getExercise, setIncrementOverrides, setCustomExercises, defineCustomExercise, slugify, CUSTOM_PREFIX,
+  getExercise, setIncrementOverrides, setCustomExercises, setPackExercises, defineCustomExercise, slugify, CUSTOM_PREFIX,
 } from '../program/exercises.js';
 import { makeRoute } from '../core/routes.js';
+import {
+  validatePack, findProgram, activeLog, resolvePlanWorkout, resolveSlot, withoutPlanSessions, defaultDays, isPlanSession,
+} from '../core/plans.js';
 
 const PERSIST_DEBOUNCE_MS = 250;
 
@@ -33,6 +36,10 @@ const state = {
   sessions: [],
   /** Planned running routes — see core/routes.js. */
   routes: [],
+  /** Physical machines: { id, name, gymId, exerciseIds, photo }. */
+  machines: [],
+  /** The imported programs file, or null. Private content: never in the repo. */
+  pack: null,
   /** exerciseId → [{date, sessionId, sets, bodyweightKg}], newest first */
   index: new Map(),
   storage: { persisted: false, supported: false },
@@ -72,7 +79,7 @@ function rebuildIndex() {
   const idx = new Map();
   const done = state.sessions.filter((s) => s.status === 'completed').sort(byRecency);
   for (const s of done) {
-    for (const entry of s.entries ?? []) {
+    for (const [i, entry] of (s.entries ?? []).entries()) {
       if (!entry.sets?.some((x) => x.done)) continue;
       if (!idx.has(entry.exerciseId)) idx.set(entry.exerciseId, []);
       idx.get(entry.exerciseId).push({
@@ -92,6 +99,12 @@ function rebuildIndex() {
         programVersion: s.programRef?.version ?? null,
         gymId: s.gymId ?? null,
         station: entry.station ?? null,
+        // Structured programs scope by log, line and machine instead.
+        logId: s.programRef?.logId ?? null,
+        slotKey: entry.slotKey ?? null,
+        machineId: entry.machineId ?? null,
+        planned: s.prescriptionSnapshot?.entries?.[i]?.plannedSets?.length ?? null,
+        light: !!s.programRef?.isDeload,
       });
     }
   }
@@ -109,6 +122,13 @@ export function historyFor(exerciseId, n = 10) {
 
 export const cursors = () =>
   deriveCursors(state.sessions, CURRENT_PROGRAM, { meta: state.meta, today: trainingDate() });
+
+/**
+ * The state as the original program and the running plan see it. Their screens
+ * and calculations count lifts, so a structured program's workouts must not be
+ * in there: each program has its own log.
+ */
+export const baseState = () => ({ ...state, sessions: withoutPlanSessions(state.sessions) });
 
 /** Record a bodyweight reading: current value plus the dated log the drift flag reads. */
 export function logBodyweight(kg, date = trainingDate()) {
@@ -226,11 +246,15 @@ export function setMeta(patch) {
 
 export async function init() {
   try {
-    const [sessions, metaRows, routes] = await Promise.all([
+    const [sessions, metaRows, routes, machines, packs] = await Promise.all([
       db.getAll(db.STORES.sessions),
       db.getAll(db.STORES.meta),
       db.getAll(db.STORES.routes).catch(() => []),
+      db.getAll(db.STORES.machines).catch(() => []),
+      db.getAll(db.STORES.packs).catch(() => []),
     ]);
+    state.machines = machines;
+    state.pack = packs.find((p) => p.id === PACK_ID)?.pack ?? null;
     state.routes = routes.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     state.sessions = sessions.sort((a, b) =>
       a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startedAt ?? 0) - (b.startedAt ?? 0),
@@ -249,6 +273,7 @@ export async function init() {
   // a session — otherwise a session referencing one renders as a placeholder.
   setIncrementOverrides(state.meta.increments);
   setCustomExercises(state.meta.customExercises);
+  setPackExercises(state.pack?.exercises);
 
   // First launch IS day one. Without this the drift calculation has no anchor
   // and the Today screen can never tell you that you are behind.
@@ -279,6 +304,7 @@ function entryFromPlanned(e, entryId, order) {
     group: e.group ?? null,
     station: e.station ?? null,
     swappedFrom: e.swappedFrom ?? null,
+    ...(e.slotKey ? { slotKey: e.slotKey, machineId: e.machineId ?? null, superset: e.superset ?? null } : {}),
     sets: (e.plannedSets ?? []).map((p, j) => ({
       setId: `s${j}`,
       index: j,
@@ -320,7 +346,7 @@ export function startSession(resolved, opts = {}) {
     dayKey: resolved.dayKey,
     variant: resolved.variant ?? null,
     gymId: opts.gymId ?? resolved.gymId ?? null,
-    programRef: {
+    programRef: resolved.plan ? { ...resolved.plan, dayKey: resolved.dayKey, isDeload: !!resolved.isDeload } : {
       programId: CURRENT_PROGRAM.programId,
       version: CURRENT_PROGRAM.version,
       dayKey: resolved.dayKey,
@@ -440,7 +466,10 @@ export function unlogSet(sessionId, entryId, setId) {
     sessionId,
     (s) => {
       const set = s.entries.find((e) => e.entryId === entryId)?.sets.find((x) => x.setId === setId);
-      if (set) Object.assign(set, { done: false, reps: null, seconds: null, rpe: null, ts: null });
+      if (set) {
+        Object.assign(set, { done: false, reps: null, seconds: null, rpe: null, ts: null });
+        delete set.technique;
+      }
     },
     { immediate: true },
   );
@@ -476,7 +505,7 @@ export function addSet(sessionId, entryId) {
  */
 export function reresolveEntry(sessionId, entryId, over = {}) {
   return updateSession(sessionId, (s) => {
-    if (s.status !== 'in_progress' || s.kind !== 'lift') return;
+    if (s.status !== 'in_progress' || s.kind !== 'lift' || isPlanSession(s)) return;
     const idx = s.entries.findIndex((e) => e.entryId === entryId);
     if (idx < 0) return;
     const entry = s.entries[idx];
@@ -531,6 +560,10 @@ export function reresolveEntry(sessionId, entryId, over = {}) {
 export function addEntry(sessionId, exerciseId, { sets = 3, repMin = 8, repMax = 12, rpeCap = 9 } = {}) {
   return updateSession(sessionId, (s) => {
     if (s.status !== 'in_progress' || s.kind !== 'lift') return;
+    if (isPlanSession(s)) {
+      addPlanEntry(s, exerciseId);
+      return;
+    }
     const snap = s.prescriptionSnapshot;
     const byRole = CURRENT_PROGRAM.weekModifiers.some((w) => w.role);
     const mod = weekModifier(CURRENT_PROGRAM, byRole ? (snap?.role ?? 'probe') : (snap?.weekInMeso ?? 1));
@@ -577,7 +610,8 @@ export function setSessionGym(sessionId, gymId) {
   });
   setMeta({ lastGymId: gymId ?? null });
   const s = getSession(sessionId);
-  if (s?.status === 'in_progress' && s.kind === 'lift') {
+  if (isPlanSession(s)) reresolvePlanSession(sessionId);
+  else if (s?.status === 'in_progress' && s.kind === 'lift') {
     const subs = gymId != null ? (state.meta.substitutions?.[gymId] ?? {}) : {};
     for (const entry of [...s.entries]) {
       if (entry.sets.some((x) => x.done) || entry.added) continue;
@@ -721,10 +755,201 @@ export function deleteSession(id) {
 }
 
 // ---------------------------------------------------------------------------
+// Structured programs (core/plans.js)
+// ---------------------------------------------------------------------------
+
+const PACK_ID = 'programs';
+
+/** Load the private programs file. Replaces an earlier one; logs are untouched. */
+export async function importPack(raw) {
+  const r = validatePack(raw);
+  if (!r.ok) return r;
+  // A program that has been trained must stay readable.
+  const missing = (state.meta.programLogs ?? []).filter((l) => !findProgram(r.pack, l.programId));
+  if (missing.length) return { ok: false, errors: ['That file does not contain a program you have already logged.'] };
+  await db.put(db.STORES.packs, { id: PACK_ID, pack: r.pack });
+  state.pack = r.pack;
+  setPackExercises(r.pack.exercises);
+  notify();
+  return r;
+}
+
+export const programLog = (id) => (state.meta.programLogs ?? []).find((l) => l.id === id) ?? null;
+export const programOf = (log) => findProgram(state.pack, log?.programId);
+
+/** A log's display name; numbered when a program has been started more than once. */
+export function logName(id) {
+  if (id == null) return 'Old program';
+  const log = programLog(id);
+  const name = programOf(log)?.name ?? 'Removed program';
+  const same = (state.meta.programLogs ?? []).filter((l) => l.programId === log?.programId);
+  const n = same.findIndex((l) => l.id === id) + 1;
+  return n > 1 ? `${name} (${n})` : name;
+}
+
+/** Begin a new time through a program. It becomes the one Today serves. */
+export function startProgram(programId, days) {
+  const program = findProgram(state.pack, programId);
+  if (!program) return null;
+  const log = {
+    id: newId('log'), programId, startedAt: trainingDate(), updatedAt: Date.now(),
+    days: days ?? defaultDays(program.workouts.length), swaps: {},
+  };
+  setMeta({ programLogs: [...(state.meta.programLogs ?? []), log], activeLogId: log.id });
+  return log;
+}
+
+/** Switch to an existing log, keeping its place; null goes back to the old program. */
+export const activateLog = (id) => setMeta({ activeLogId: id });
+
+function patchLog(id, patch) {
+  setMeta({
+    programLogs: (state.meta.programLogs ?? []).map((l) => (l.id === id ? { ...l, ...patch, updatedAt: Date.now() } : l)),
+  });
+}
+export const setLogDays = (id, days) => patchLog(id, { days });
+
+/** Remove a log nothing has been recorded in: a program started by mistake. */
+export function removeEmptyLog(id) {
+  if (state.sessions.some((s) => s.programRef?.logId === id)) return false;
+  setMeta({
+    programLogs: (state.meta.programLogs ?? []).filter((l) => l.id !== id),
+    activeLogId: state.meta.activeLogId === id ? null : state.meta.activeLogId,
+  });
+  return true;
+}
+
+const gymKey = (gymId) => gymId ?? 'any';
+
+const planCtx = (log, gymId) => ({
+  logId: log.id,
+  gymId: gymId ?? null,
+  machines: state.machines,
+  rows: (exerciseId) => state.index.get(exerciseId) ?? [],
+  swaps: log.swaps?.[gymKey(gymId)] ?? {},
+});
+
+export function resolveWorkout(week, workoutKey, log = activeLog(state.meta)) {
+  return resolvePlanWorkout(programOf(log), week, workoutKey, planCtx(log, state.meta.lastGymId));
+}
+
+const untouched = (entry) => !entry.sets.some((x) => x.done);
+
+/** Re-resolve one line of an open workout: a swap, or a different machine. */
+function reresolveSlot(s, idx, over) {
+  const entry = s.entries[idx];
+  const snapEntry = s.prescriptionSnapshot.entries[idx];
+  const log = programLog(s.programRef.logId);
+  const program = programOf(log);
+  const slot =
+    program?.workouts.find((w) => w.key === s.programRef.workoutKey)?.slots.find((x) => x.key === entry.slotKey) ??
+    snapEntry.addedSlot;
+  if (!slot) return;
+  const resolved = resolveSlot(program, slot, { ...planCtx(log, s.gymId), week: s.programRef.week, order: idx }, over);
+  if (snapEntry.addedSlot) Object.assign(resolved, { added: true, addedSlot: slot });
+  s.prescriptionSnapshot.entries[idx] = resolved;
+  s.entries[idx] = { ...entryFromPlanned(resolved, entry.entryId, idx), ...(entry.added ? { added: true } : {}) };
+}
+
+/** Swap a line's exercise. `standing` keeps it for the rest of this program at this gym. */
+export function swapPlanExercise(sessionId, entryId, exerciseId, { standing = false } = {}) {
+  const s = getSession(sessionId);
+  const idx = s?.entries.findIndex((e) => e.entryId === entryId) ?? -1;
+  if (idx < 0 || !untouched(s.entries[idx])) return;
+  const log = programLog(s.programRef.logId);
+  if (standing && log) {
+    const key = gymKey(s.gymId);
+    const forGym = { ...(log.swaps?.[key] ?? {}) };
+    const programmed = s.entries[idx].swappedFrom ?? s.entries[idx].exerciseId;
+    if (exerciseId === programmed) delete forGym[s.entries[idx].slotKey];
+    else forGym[s.entries[idx].slotKey] = exerciseId;
+    patchLog(log.id, { swaps: { ...(log.swaps ?? {}), [key]: forGym } });
+  }
+  updateSession(sessionId, (x) => reresolveSlot(x, idx, { exerciseId }));
+}
+
+/**
+ * Say which machine a line is done on. Before the first set it re-reads that
+ * machine's own numbers. Afterwards it only corrects the label: the sets were
+ * lifted, and what they were lifted on is the thing being fixed.
+ */
+export function setEntryMachine(sessionId, entryId, machineId) {
+  const m = machineById(machineId);
+  const s = getSession(sessionId);
+  const idx = s?.entries.findIndex((e) => e.entryId === entryId) ?? -1;
+  if (idx < 0) return;
+  const { exerciseId } = s.entries[idx];
+  if (m && !m.exerciseIds?.includes(exerciseId)) saveMachine({ ...m, exerciseIds: [...(m.exerciseIds ?? []), exerciseId] });
+  updateSession(sessionId, (x) => {
+    if (x.status === 'in_progress' && untouched(x.entries[idx])) reresolveSlot(x, idx, { exerciseId, machineId: machineId ?? null });
+    else {
+      x.entries[idx].machineId = machineId ?? null;
+      const snapEntry = x.prescriptionSnapshot?.entries?.[idx];
+      if (snapEntry) snapEntry.machineId = machineId ?? null;
+    }
+  }, { immediate: true });
+}
+
+/** The gym changed: every line not started yet is re-read for the new one. */
+function reresolvePlanSession(sessionId) {
+  updateSession(sessionId, (s) => {
+    if (s.status !== 'in_progress') return;
+    const swaps = programLog(s.programRef.logId)?.swaps?.[gymKey(s.gymId)] ?? {};
+    s.entries.forEach((e, i) => {
+      if (!untouched(e)) return;
+      reresolveSlot(s, i, { exerciseId: swaps[e.slotKey] ?? e.swappedFrom ?? e.exerciseId });
+    });
+  });
+}
+
+/** "+ Add exercise" in a program workout: two sets, logged like any other line. */
+function addPlanEntry(s, exerciseId) {
+  const log = programLog(s.programRef.logId);
+  const program = programOf(log);
+  if (!program) return;
+  const order = s.entries.length;
+  const slot = {
+    key: `added:${exerciseId}`, exerciseId, repMin: 8, repMax: 12, restSec: 90, alternatives: [],
+    weeks: Array.from({ length: program.weeks }, () => ({ sets: 2, rir: [1, 1] })),
+  };
+  const resolved = resolveSlot(program, slot, { ...planCtx(log, s.gymId), week: s.programRef.week, order });
+  Object.assign(resolved, { added: true, addedSlot: slot });
+  s.prescriptionSnapshot.entries = [...s.prescriptionSnapshot.entries, resolved];
+  s.entries.push({ ...entryFromPlanned(resolved, `e${order}-${Date.now().toString(36)}`, order), added: true });
+}
+
+// ---------------------------------------------------------------------------
+// Machines
+// ---------------------------------------------------------------------------
+
+export const machineById = (id) => (id == null ? null : (state.machines.find((m) => m.id === id) ?? null));
+/** A removed machine keeps its history; only the name and photo are gone. */
+export const machineName = (id) => (id == null ? null : (machineById(id)?.name ?? 'Removed machine'));
+
+/** Create or update one. Written straight through: a photo is not worth a debounce. */
+export function saveMachine({ id, name, gymId = null, exerciseIds = [], photo = null }) {
+  const old = machineById(id);
+  const m = {
+    id: old?.id ?? newId('mc'), name: String(name).trim(), gymId, exerciseIds, photo,
+    createdAt: old?.createdAt ?? Date.now(), updatedAt: Date.now(),
+  };
+  state.machines = [...state.machines.filter((x) => x.id !== m.id), m];
+  writeChain = writeChain.then(() => db.put(db.STORES.machines, m)).catch((e) => console.error('machine persist failed', e));
+  notify();
+  return m;
+}
+
+export function deleteMachine(id) {
+  state.machines = state.machines.filter((m) => m.id !== id);
+  writeChain = writeChain.then(() => db.del(db.STORES.machines, id)).catch((e) => console.error('machine delete failed', e));
+  notify();
+}
+
+// ---------------------------------------------------------------------------
 // Bulk operations (import)
 // ---------------------------------------------------------------------------
 
-export async function replaceAllData(meta, sessions, routes = null) {
+export async function replaceAllData(meta, sessions, { routes = null, machines = null, pack = null } = {}) {
   state.meta = { ...DEFAULT_META, ...meta, schemaVersion: SCHEMA_VERSION };
   state.sessions = [...sessions].sort((a, b) =>
     a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startedAt ?? 0) - (b.startedAt ?? 0),
@@ -735,6 +960,19 @@ export async function replaceAllData(meta, sessions, routes = null) {
     state.routes = [...routes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     await db.replaceAll(db.STORES.routes, state.routes);
   }
+  if (machines) {
+    state.machines = [...machines];
+    await db.replaceAll(db.STORES.machines, state.machines);
+  }
+  if (pack) {
+    state.pack = pack;
+    await db.put(db.STORES.packs, { id: PACK_ID, pack });
+  }
+  // The registries feed the pure layer; without this an imported custom
+  // exercise or step size only takes effect after a relaunch.
+  setIncrementOverrides(state.meta.increments);
+  setCustomExercises(state.meta.customExercises);
+  setPackExercises(state.pack?.exercises);
   rebuildIndex();
   notify();
 }

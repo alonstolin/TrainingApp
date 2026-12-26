@@ -14,7 +14,7 @@
  */
 
 import * as store from './store.js';
-import { buildBackup, validateBackup, mergeSessions } from '../core/schema.js';
+import { buildBackup, validateBackup, mergeSessions, mergeMeta, unionById } from '../core/schema.js';
 import { APP_VERSION } from '../version.js';
 
 const filename = () => {
@@ -24,8 +24,8 @@ const filename = () => {
 };
 
 export function buildPayload() {
-  const { meta, sessions, routes } = store.getState();
-  return buildBackup(meta, sessions, routes ?? [], APP_VERSION);
+  const { meta, sessions, routes, machines, pack } = store.getState();
+  return buildBackup(meta, sessions, routes ?? [], APP_VERSION, { machines, pack });
 }
 
 export function payloadText() {
@@ -121,30 +121,15 @@ export async function importBackup(raw, mode = 'merge') {
     stats = { added: merged.added, updated: merged.updated, ignored: merged.ignored };
   }
 
-  const meta =
-    mode === 'replace'
-      ? incoming.meta
-      : {
-          ...current.meta,
-          startDate: current.meta.startDate ?? incoming.meta.startDate,
-          bodyweightKg: current.meta.bodyweightKg ?? incoming.meta.bodyweightKg,
-          onboarded: current.meta.onboarded || incoming.meta.onboarded,
-        };
+  const replace = mode === 'replace';
+  const meta = replace ? incoming.meta : mergeMeta(current.meta, incoming.meta);
+  const routes = replace ? incoming.routes : unionById(current.routes, incoming.routes);
+  const machines = replace ? incoming.machines : unionById(current.machines, incoming.machines);
+  // A backup from before programs existed must not take the programs away: they
+  // are content, not training data, and the logs on the phone need them.
+  const pack = replace ? (incoming.pack ?? current.pack) : (current.pack ?? incoming.pack);
 
-  // Routes: replace wholesale on replace; union by id (newest wins) on merge.
-  const incomingRoutes = incoming.routes ?? [];
-  let routes;
-  if (mode === 'replace') routes = incomingRoutes;
-  else {
-    const byId = new Map(current.routes.map((r) => [r.id, r]));
-    for (const r of incomingRoutes) {
-      const cur = byId.get(r.id);
-      if (!cur || (r.updatedAt ?? 0) > (cur.updatedAt ?? 0)) byId.set(r.id, r);
-    }
-    routes = [...byId.values()];
-  }
-
-  await store.replaceAllData(meta, sessions, routes);
+  await store.replaceAllData(meta, sessions, { routes, machines, pack });
 
   return { ok: true, mode, stats, warnings: result.warnings, total: sessions.length, routes: routes.length };
 }

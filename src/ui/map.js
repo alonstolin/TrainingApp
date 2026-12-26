@@ -2,11 +2,9 @@
  * The map. Leaflet, vendored and precached, loaded only on screens that show
  * a map so Today and History never parse it.
  *
- * Tiles are the only network dependency in the app. Two key-free sources —
- * CARTO's dark basemap (fits the app; free for non-commercial use with
- * attribution) with OpenStreetMap's standard tiles as the fallback if CARTO
- * errors. The service worker caches every tile viewed, so routes you actually
- * run stay viewable offline; a tile never seen shows as a grey square and the
+ * Tiles are the only network dependency in the app, and they come from
+ * OpenStreetMap, which needs no key. The service worker caches every tile
+ * viewed, so routes you actually run stay viewable offline; a tile never seen shows as a grey square and the
  * route still draws on top of it. `crossOrigin: true` makes the responses
  * CORS rather than opaque, which is what lets them be cached cleanly.
  */
