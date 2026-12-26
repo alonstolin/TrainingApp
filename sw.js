@@ -13,7 +13,7 @@
  */
 
 // <<<GENERATED-VERSION-START>>>
-const VERSION = '2026.12.26-37be1ff6';
+const VERSION = '2026.12.26-edee7181';
 // <<<GENERATED-VERSION-END>>>
 
 const CACHE = `training-${VERSION}`;
@@ -56,7 +56,6 @@ const PRECACHE = [
   './assets/icons/icon-512.png',
   './index.html',
   './manifest.webmanifest',
-  './pw.tmp.config.js',
   './src/core/attendance.js',
   './src/core/calendar.js',
   './src/core/dates.js',
