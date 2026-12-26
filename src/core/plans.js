@@ -225,7 +225,13 @@ const topWeight = (sets) => Math.max(...sets.map((s) => s.weightKg ?? 0));
 export function suggestPlanSets(rows, spec, exercise) {
   const ex = typeof exercise === 'string' ? getExercise(exercise) : exercise;
   const { repMin, repMax, sets: n } = spec;
-  const past = (rows ?? []).filter((r) => done(r.sets).length);
+  const all = (rows ?? []).filter((r) => done(r.sets).length);
+  // A light week is lighter on purpose. Building on it would set the athlete
+  // back every time, so the last full week stays the basis unless it was beaten.
+  const full = all[0]?.light ? all.findIndex((r) => !r.light) : 0;
+  const skipLight = full > 0 && topWeight(done(all[full].sets)) >= topWeight(done(all[0].sets));
+  const past = skipLight ? all.slice(full) : all;
+  const from = skipLight ? 'Building on your last full week. ' : '';
   const fill = (fn) => Array.from({ length: n }, (_, i) => fn(i));
   if (!past.length) {
     return { sets: fill(() => ({ weightKg: ex.loadModel === 'bodyweight_plus' ? 0 : null, reps: repMin })), reason: '' };
@@ -236,7 +242,7 @@ export function suggestPlanSets(rows, spec, exercise) {
     const sets = done(past[0].sets);
     return {
       sets: fill((i) => ({ weightKg: null, reps: Math.max(repMin, sets[Math.min(i, sets.length - 1)].reps + 1) })),
-      reason: 'Aim for one more rep on every set.',
+      reason: `${from}Aim for one more rep on every set.`,
     };
   }
 
@@ -254,7 +260,7 @@ export function suggestPlanSets(rows, spec, exercise) {
     const back = topWeight(prev);
     return {
       sets: fill((i) => ({ weightKg: prev[Math.min(i, prev.length - 1)].weightKg ?? 0, reps: repMax + 1 })),
-      reason: `${topWeight(last)}${ex.unit} dropped you below ${range}. Back to ${back}${ex.unit}: work up to ${repMax + RANGE_EXTENSION} reps, then try it again.`,
+      reason: `${from}${topWeight(last)}${ex.unit} dropped you below ${range}. Back to ${back}${ex.unit}: work up to ${repMax + RANGE_EXTENSION} reps, then try it again.`,
     };
   }
 
@@ -271,14 +277,14 @@ export function suggestPlanSets(rows, spec, exercise) {
   if (last.length >= Math.min(n, past[0].planned ?? n) && last.every((s) => s.reps >= ceiling)) {
     return {
       sets: fill((i) => ({ weightKg: roundToIncrement((at(i).weightKg ?? 0) + ex.increment, 0.25), reps: repMin })),
-      reason: `You reached ${ceiling} reps on every set. Add ${ex.increment}${ex.unit}.`,
+      reason: `${from}You reached ${ceiling} reps on every set. Add ${ex.increment}${ex.unit}.`,
     };
   }
   return {
     sets: fill((i) => ({ weightKg: at(i).weightKg ?? 0, reps: Math.min(ceiling, Math.max(repMin, at(i).reps + 1)) })),
     reason: failedAbove
-      ? `Same weight. Work up to ${ceiling} reps before adding more.`
-      : `Same weight. Aim for one more rep, up to ${repMax} on every set.`,
+      ? `${from}Same weight. Work up to ${ceiling} reps before adding more.`
+      : `${from}Same weight. Aim for one more rep, up to ${repMax} on every set.`,
   };
 }
 
@@ -349,7 +355,7 @@ export function resolveSlot(program, slot, ctx, over = {}) {
       type: 'work',
       weightKg: timed ? lastLoad : sugg.sets[i].weightKg,
       targetReps: timed ? null : sugg.sets[i].reps,
-      targetSeconds: timed ? lastBest + 5 || 30 : null,
+      targetSeconds: timed ? lastBest ? lastBest + 5 : 30 : null,
       // Stored as RPE so every reader of sets has one effort scale; the screen
       // shows it as the reps in reserve the program is written in.
       rpeTarget: 10 - wk.rir[i],
