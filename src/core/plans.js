@@ -80,7 +80,7 @@ export function validatePack(raw) {
         keys.add(s?.key);
         for (const id of [s?.exerciseId, ...(s?.alternatives ?? [])]) if (!exercises[id]) errors.push(`${where}: unknown exercise ${id}`);
         if (!Array.isArray(s?.weeks) || s.weeks.length !== p.weeks) errors.push(`${where}: needs ${p.weeks} weeks`);
-        else if (s.weeks.some((x) => !(x?.sets >= 1) || x.rir?.length !== x.sets || !x.rir.every((r) => r >= 0 && r <= 10 && typeof r === 'number'))) errors.push(`${where}: a week has no sets or RIR`);
+        else if (s.weeks.some((x) => !(x?.sets >= 1) || !Array.isArray(x.rir) || x.rir.length !== x.sets || !x.rir.every((r) => r >= 0 && r <= 10 && typeof r === 'number'))) errors.push(`${where}: a week has no sets or RIR`);
       }
     }
   }
@@ -238,7 +238,7 @@ export function suggestPlanSets(rows, spec, exercise) {
   const ex = typeof exercise === 'string' ? getExercise(exercise) : exercise;
   const { repMin, repMax, sets: n } = spec;
   const all = (rows ?? []).filter((r) => done(r.sets).length);
-  const past = fromFullWeek(all, (r) => topWeight(done(r.sets)));
+  const past = fromFullWeek(all, (r) => topWeight(done(r.sets)) * 1000 + Math.min(...done(r.sets).map((s) => s.reps)));
   const from = past === all ? '' : 'Building on your last full week. ';
   const fill = (fn) => Array.from({ length: n }, (_, i) => fn(i));
   if (!past.length) {
@@ -337,9 +337,10 @@ export function resolveSlot(program, slot, ctx, over = {}) {
   // needs one, or no target could ever be missed.
   const spec = { repMin: slot.repMin ?? 8, repMax: slot.repMax ?? 12, sets: wk.sets };
   const sugg = timed ? null : suggestPlanSets(own, spec, ex);
-  const longest = (r) => Math.max(0, ...r.sets.filter((s) => s.done).map((s) => s.seconds ?? 0));
   const heaviest = (r) => topWeight(r.sets.filter((s) => s.done));
-  const held = timed ? fromFullWeek(own, ex.metric === 'weight_time' ? heaviest : longest)[0] : null;
+  // The longest hold with that weight: 60 s with 10 kg says nothing about 20 kg.
+  const longest = (r) => Math.max(0, ...r.sets.filter((s) => s.done && (s.weightKg ?? 0) === heaviest(r)).map((s) => s.seconds ?? 0));
+  const held = timed ? fromFullWeek(own, (r) => heaviest(r) * 10000 + longest(r))[0] : null;
   const lastLoad = held && ex.metric === 'weight_time' ? heaviest(held) : null;
   const lastBest = held ? longest(held) : 0;
   const reps = timed ? 'hold' : slot.repsText ?? (spec.repMin === spec.repMax ? `${spec.repMin}` : `${spec.repMin}–${spec.repMax}`);

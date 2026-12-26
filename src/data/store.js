@@ -207,19 +207,25 @@ async function doPersist() {
       const removed = ids.filter((id) => !state.sessions.some((s) => s.id === id));
       for (const id of removed) await db.del(db.STORES.sessions, id);
     }
-    for (const id of machineIds) {
-      const m = machineById(id);
-      await (m ? db.put(db.STORES.machines, m) : db.del(db.STORES.machines, id));
-    }
     if (wasMetaDirty) {
       await db.put(db.STORES.meta, { key: 'meta', value: state.meta });
     }
   } catch (e) {
     // Re-mark dirty so a later write retries rather than silently losing data.
     for (const id of ids) dirty.add(id);
-    for (const id of machineIds) dirtyMachines.add(id);
     if (wasMetaDirty) metaDirty = true;
     console.error('persist failed', e);
+  }
+  // On their own: a photo that does not fit must not keep the sessions and
+  // settings above from being saved.
+  for (const id of machineIds) {
+    const m = machineById(id);
+    try {
+      await (m ? db.put(db.STORES.machines, m) : db.del(db.STORES.machines, id));
+    } catch (e) {
+      dirtyMachines.add(id);
+      console.error('persist failed', e);
+    }
   }
 }
 
@@ -727,6 +733,10 @@ export function completeSession(id, patch = {}) {
       // set is a set you did not do, not a set of nothing.
       for (const entry of s.entries ?? []) {
         entry.sets = entry.sets.filter((x) => x.done);
+        // A machine saved before there were gyms belongs to the gym it was
+        // really used in, which is certain only once sets were done on it.
+        const m = machineById(entry.machineId);
+        if (m && m.gymId == null && s.gymId != null && entry.sets.length) saveMachine({ ...m, gymId: s.gymId });
       }
       state.meta.sessionsSinceExport = (state.meta.sessionsSinceExport ?? 0) + 1;
       metaDirty = true;
@@ -894,11 +904,7 @@ export function setEntryMachine(sessionId, entryId, machineId) {
   const idx = s?.entries.findIndex((e) => e.entryId === entryId) ?? -1;
   if (idx < 0) return;
   const { exerciseId } = s.entries[idx];
-  // A machine saved before there were gyms belongs to the gym it is used in now.
-  const homeless = m && m.gymId == null && s.gymId != null;
-  if (m && (homeless || !m.exerciseIds?.includes(exerciseId))) {
-    saveMachine({ ...m, gymId: m.gymId ?? s.gymId, exerciseIds: [...new Set([...(m.exerciseIds ?? []), exerciseId])] });
-  }
+  if (m && !m.exerciseIds?.includes(exerciseId)) saveMachine({ ...m, exerciseIds: [...(m.exerciseIds ?? []), exerciseId] });
   updateSession(sessionId, (x) => {
     if (x.status === 'in_progress' && untouched(x.entries[idx])) reresolveSlot(x, idx, { exerciseId, machineId: machineId ?? null });
     else {
