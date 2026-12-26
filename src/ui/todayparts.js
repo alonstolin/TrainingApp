@@ -2,11 +2,13 @@
 
 import { el, onTap, fmtSets } from './dom.js';
 import { openSheet } from './sheet.js';
+import { stepper } from './stepper.js';
 import { toast } from './toast.js';
 import { unlockAudio } from './timer.js';
 import * as store from '../data/store.js';
 import { backupNudge } from '../data/backup.js';
 import { trainingDate, formatRelativeDate, dayName } from '../core/dates.js';
+import { getExercise } from '../program/exercises.js';
 import { navigate } from '../router.js';
 import { routeFitCard } from './screens/routes.js';
 
@@ -23,6 +25,52 @@ export function begin(resolved, extra = {}) {
     ...extra,
   });
   navigate(`/session/${session.id}`);
+}
+
+/**
+ * Start a session. On days with a bodyweight-plus lift the bodyweight is asked
+ * for first: weighted pull-up strength and every percentage of its reference
+ * are computed on bodyweight + load, so a stale number silently shifts the
+ * prescription (SYNTHESIS §1.5).
+ */
+export function startAndGo(resolved, extra = {}) {
+  const needsBw =
+    resolved.kind === 'lift' &&
+    (resolved.entries ?? []).some((e) => getExercise(e.exerciseId).loadModel === 'bodyweight_plus');
+  if (!needsBw) {
+    begin(resolved, extra);
+    return;
+  }
+  const { meta } = store.getState();
+  let kg = meta.bodyweightKg ?? null;
+  const control = stepper({
+    value: kg,
+    step: 0.5,
+    min: 30,
+    max: 250,
+    label: 'kg',
+    // The keypad is itself a sheet, and sheets do not nest — it would replace
+    // this one. Half-kilo steps from the last reading are enough here.
+    allowKeypad: false,
+    onChange: (v) => {
+      kg = v;
+    },
+  });
+  openSheet({
+    title: 'Bodyweight today?',
+    subtitle: 'Pull-up strength is bodyweight plus the belt. Weigh in if you can; otherwise keep the last number.',
+    content: control,
+    actions: [
+      {
+        label: 'Use this weight',
+        onSelect: () => {
+          if (kg != null) store.logBodyweight(kg);
+          begin(resolved, { ...extra, bodyweightKg: kg ?? meta.bodyweightKg ?? null });
+        },
+      },
+      { label: 'Keep last', variant: 'ghost', onSelect: () => begin(resolved, extra) },
+    ],
+  });
 }
 
 export function sessionCard(card, { hero = false } = {}) {
@@ -91,6 +139,20 @@ export function sessionCard(card, { hero = false } = {}) {
 /** Standing questions and the backup reminder, shown above everything else. */
 export function notices(state) {
   const out = [];
+  // ---- first-run: bodyweight is required for honest weighted pull-up numbers
+  if (state.meta.bodyweightKg == null) {
+    out.push(
+      el(
+        'div.banner.banner--info',
+        null,
+        el('span.grow.small', {
+          text: 'Set your bodyweight once — weighted pull-up strength is bodyweight plus added load, so without it that number drifts as you do.',
+        }),
+        onTap(el('button.btn.btn--sm', { type: 'button', text: 'Set' }), () => navigate('/settings')),
+      ),
+    );
+  }
+
   // ---- one-time: previous lower-limb injury (SYNTHESIS §3.4)
   if (state.meta.priorLowerLimbInjury == null) {
     const ask = () =>

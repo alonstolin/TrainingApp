@@ -184,7 +184,7 @@ export default function mountPrograms(root) {
       );
     }
     if (pack) {
-      blocks.appendChild(onTap(el('button.btn.btn--ghost.btn--block.btn--sm', { type: 'button', text: 'Load a newer programs file' }), () => file.click()));
+      blocks.appendChild(onTap(el('button.btn.btn--ghost.btn--block.btn--sm', { type: 'button', text: 'Load a newer programs file' }), guard(() => file.click())));
     }
     screen.appendChild(file);
   };

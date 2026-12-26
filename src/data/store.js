@@ -25,7 +25,7 @@ import {
 } from '../program/exercises.js';
 import { makeRoute } from '../core/routes.js';
 import {
-  validatePack, findProgram, activeLog, resolvePlanWorkout, resolveSlot, withoutPlanSessions, defaultDays, isPlanSession,
+  validatePack, packFitsLogs, findProgram, activeLog, resolvePlanWorkout, resolveSlot, withoutPlanSessions, defaultDays, isPlanSession,
 } from '../core/plans.js';
 
 const PERSIST_DEBOUNCE_MS = 250;
@@ -480,12 +480,13 @@ export function addSet(sessionId, entryId) {
   return updateSession(sessionId, (s) => {
     const entry = s.entries.find((e) => e.entryId === entryId);
     if (!entry) return;
-    const prev = entry.sets[entry.sets.length - 1];
+    const { technique, ...prev } = entry.sets[entry.sets.length - 1] ?? {};
+    void technique; // the finisher was done on that set, not on this one
     entry.sets.push({
       ...prev,
       setId: `s${entry.sets.length}-${Date.now().toString(36)}`,
       index: entry.sets.length,
-      type: prev?.type === 'top' ? 'work' : (prev?.type ?? 'work'),
+      type: prev.type === 'top' ? 'work' : (prev.type ?? 'work'),
       reps: null,
       seconds: null,
       rpe: null,
@@ -765,8 +766,11 @@ export async function importPack(raw) {
   const r = validatePack(raw);
   if (!r.ok) return r;
   // A program that has been trained must stay readable.
-  const missing = (state.meta.programLogs ?? []).filter((l) => !findProgram(r.pack, l.programId));
-  if (missing.length) return { ok: false, errors: ['That file does not contain a program you have already logged.'] };
+  const logs = state.meta.programLogs ?? [];
+  if (!logs.every((l) => findProgram(r.pack, l.programId))) return { ok: false, errors: ['That file does not contain a program you have already logged.'] };
+  if (!packFitsLogs(r.pack, state.sessions, logs)) {
+    return { ok: false, errors: ['That file changes workouts you have already logged, so your place and history would be lost. Nothing was changed.'] };
+  }
   await db.put(db.STORES.packs, { id: PACK_ID, pack: r.pack });
   state.pack = r.pack;
   setPackExercises(r.pack.exercises);
@@ -820,13 +824,15 @@ export function removeEmptyLog(id) {
 }
 
 const gymKey = (gymId) => gymId ?? 'any';
+/** Standing swaps at a gym. Those made before there were gyms hold until the gym has its own. */
+const swapsAt = (log, gymId) => log?.swaps?.[gymKey(gymId)] ?? log?.swaps?.any ?? {};
 
 const planCtx = (log, gymId) => ({
   logId: log.id,
   gymId: gymId ?? null,
   machines: state.machines,
   rows: (exerciseId) => state.index.get(exerciseId) ?? [],
-  swaps: log.swaps?.[gymKey(gymId)] ?? {},
+  swaps: swapsAt(log, gymId),
 });
 
 export function resolveWorkout(week, workoutKey, log = activeLog(state.meta)) {
@@ -859,7 +865,7 @@ export function swapPlanExercise(sessionId, entryId, exerciseId, { standing = fa
   const log = programLog(s.programRef.logId);
   if (standing && log) {
     const key = gymKey(s.gymId);
-    const forGym = { ...(log.swaps?.[key] ?? {}) };
+    const forGym = { ...swapsAt(log, s.gymId) };
     const programmed = s.entries[idx].swappedFrom ?? s.entries[idx].exerciseId;
     if (exerciseId === programmed) delete forGym[s.entries[idx].slotKey];
     else forGym[s.entries[idx].slotKey] = exerciseId;
@@ -879,7 +885,11 @@ export function setEntryMachine(sessionId, entryId, machineId) {
   const idx = s?.entries.findIndex((e) => e.entryId === entryId) ?? -1;
   if (idx < 0) return;
   const { exerciseId } = s.entries[idx];
-  if (m && !m.exerciseIds?.includes(exerciseId)) saveMachine({ ...m, exerciseIds: [...(m.exerciseIds ?? []), exerciseId] });
+  // A machine saved before there were gyms belongs to the gym it is used in now.
+  const homeless = m && m.gymId == null && s.gymId != null;
+  if (m && (homeless || !m.exerciseIds?.includes(exerciseId))) {
+    saveMachine({ ...m, gymId: m.gymId ?? s.gymId, exerciseIds: [...new Set([...(m.exerciseIds ?? []), exerciseId])] });
+  }
   updateSession(sessionId, (x) => {
     if (x.status === 'in_progress' && untouched(x.entries[idx])) reresolveSlot(x, idx, { exerciseId, machineId: machineId ?? null });
     else {
@@ -894,7 +904,7 @@ export function setEntryMachine(sessionId, entryId, machineId) {
 function reresolvePlanSession(sessionId) {
   updateSession(sessionId, (s) => {
     if (s.status !== 'in_progress') return;
-    const swaps = programLog(s.programRef.logId)?.swaps?.[gymKey(s.gymId)] ?? {};
+    const swaps = swapsAt(programLog(s.programRef.logId), s.gymId);
     s.entries.forEach((e, i) => {
       if (!untouched(e)) return;
       reresolveSlot(s, i, { exerciseId: swaps[e.slotKey] ?? e.swappedFrom ?? e.exerciseId });

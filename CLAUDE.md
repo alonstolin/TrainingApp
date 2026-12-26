@@ -15,7 +15,11 @@ npm run build:sw    # after changing any served file, before committing it
 
 The end-to-end tests use WebKit, like the iPhone. Where it isn't installed, put `CHROMIUM_PATH=/path/to/chromium` in front.
 
-Run `npm run test:all` before calling a change done; while working, run only the files it touches.
+While working, run only the tests a change touches. After each change:
+
+1. Run `npm run test:all`.
+2. Run `/code-review`, fix what it finds, and run it again until it finds nothing real.
+3. Run `/verify`. Claude can't start this one, so ask the athlete to type it, and don't merge until it passes.
 
 ## Tests are locked
 
