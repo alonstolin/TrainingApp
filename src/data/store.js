@@ -433,7 +433,6 @@ export function logSet(sessionId, entryId, setId, values) {
       if (!set) return;
 
       Object.assign(set, values, { done: true, ts: Date.now() });
-      claimMachine(s, entry);
 
       if (set.type === 'top' && set.weightKg != null) {
         const ex = getExercise(entry.exerciseId);
@@ -891,15 +890,6 @@ export function swapPlanExercise(sessionId, entryId, exerciseId, { standing = fa
 }
 
 /**
- * A machine saved before there were gyms joins the gym it is really used in.
- * Only a finished set proves that; a tap in the picker may be a mistake.
- */
-function claimMachine(session, { machineId, sets }) {
-  const m = machineById(machineId);
-  if (m && m.gymId == null && session.gymId != null && sets.some((x) => x.done)) saveMachine({ ...m, gymId: session.gymId });
-}
-
-/**
  * Say which machine a line is done on. Before the first set it re-reads that
  * machine's own numbers. Afterwards it only corrects the label: the sets were
  * lifted, and what they were lifted on is the thing being fixed.
@@ -911,7 +901,6 @@ export function setEntryMachine(sessionId, entryId, machineId) {
   if (idx < 0) return;
   const { exerciseId } = s.entries[idx];
   if (m && !m.exerciseIds?.includes(exerciseId)) saveMachine({ ...m, exerciseIds: [...(m.exerciseIds ?? []), exerciseId] });
-  claimMachine(s, { machineId, sets: s.entries[idx].sets });
   updateSession(sessionId, (x) => {
     if (x.status === 'in_progress' && untouched(x.entries[idx])) reresolveSlot(x, idx, { exerciseId, machineId: machineId ?? null });
     else {

@@ -82,7 +82,7 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
 /** Pick the machine one line of a workout is done on. */
 export function machineSheet(session, entry, onDone) {
   const ex = getExercise(entry.exerciseId);
-  // Machines saved before there were gyms are offered everywhere until one claims them.
+  // Machines saved before there were gyms are offered in every gym.
   const here = store.getState().machines.filter((m) => m.gymId == null || m.gymId === session.gymId);
   const forThis = here.filter((m) => m.exerciseIds?.includes(entry.exerciseId));
   const others = here.filter((m) => !m.exerciseIds?.includes(entry.exerciseId));

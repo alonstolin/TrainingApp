@@ -201,7 +201,12 @@ export function sameLoad(exercise, row, { machineId = null, gymId = null } = {})
 /** The machine last used for this exercise in this gym, in any log. */
 export function lastMachineFor(rows, machines, exerciseId, gymId) {
   const here = new Set(machines.filter((m) => (m.gymId ?? null) === (gymId ?? null)).map((m) => m.id));
-  for (const r of rows ?? []) if (r.machineId && here.has(r.machineId)) return r.machineId;
+  // One saved before there were gyms counts where it was last used, which the
+  // sessions already say, so nothing has to be guessed or corrected.
+  const anywhere = new Set(machines.filter((m) => m.gymId == null).map((m) => m.id));
+  for (const r of rows ?? []) {
+    if (here.has(r.machineId) || (anywhere.has(r.machineId) && r.gymId === gymId)) return r.machineId;
+  }
   // Never used yet: only certain when the gym has exactly one.
   const known = machines.filter((m) => here.has(m.id) && (m.exerciseIds ?? []).includes(exerciseId));
   return known.length === 1 ? known[0].id : null;
@@ -217,12 +222,12 @@ const topWeight = (sets) => Math.max(...sets.map((s) => s.weightKg ?? 0));
 /**
  * History to build on, newest first. A light week is lighter on purpose, so
  * building on it would set the athlete back every time: the last full week
- * stays the basis unless the light one matched nothing better. `best` puts a
+ * stays the basis unless the light one beat it. `score(row, other)` puts a
  * number on a row.
  */
-function fromFullWeek(rows, best) {
+function fromFullWeek(rows, score) {
   const full = rows[0]?.light ? rows.findIndex((r) => !r.light) : 0;
-  return full > 0 && best(rows[full]) >= best(rows[0]) ? rows.slice(full) : rows;
+  return full > 0 && score(rows[full], rows[0]) >= score(rows[0], rows[full]) ? rows.slice(full) : rows;
 }
 
 /**
@@ -238,10 +243,12 @@ export function suggestPlanSets(rows, spec, exercise) {
   const ex = typeof exercise === 'string' ? getExercise(exercise) : exercise;
   const { repMin, repMax, sets: n } = spec;
   const all = (rows ?? []).filter((r) => done(r.sets).length);
-  // Better means heavier; at the same weight, more reps done with it in all.
-  const past = fromFullWeek(all, ({ sets }) => {
+  // Better means heavier; at the same weight, more reps over as many sets as
+  // both weeks have.
+  const past = fromFullWeek(all, ({ sets }, other) => {
     const top = topWeight(done(sets));
-    return done(sets).reduce((sum, s) => sum + ((s.weightKg ?? 0) === top ? s.reps : 0), top * 1000);
+    const n = Math.min(done(sets).length, done(other.sets).length);
+    return done(sets).slice(0, n).reduce((sum, s) => sum + ((s.weightKg ?? 0) === top ? s.reps : 0), top * 1000);
   });
   const from = past === all ? '' : 'Building on your last full week. ';
   const fill = (fn) => Array.from({ length: n }, (_, i) => fn(i));
