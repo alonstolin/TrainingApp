@@ -471,3 +471,12 @@ test('the pullover does not put triceps on the pull day', () => {
   // belongs in volume accounting rather than in fatigue scheduling.
   assert.deepEqual(getExercise('straight-arm-pulldown').trains, ['back']);
 });
+
+test('the version 2 program still resolves: its deload lightens the last top set', () => {
+  const sets = [mkSet({ type: 'top', weightKg: 100, reps: 5, rpe: 7 }), mkSet({ type: 'backoff', weightKg: 85, reps: 6 })];
+  const historyFor = (id) => (id === 'incline-bench' ? { date: '2026-01-05', sets } : null);
+  const top = (week) => setsOf(resolveLiftSession(v2, 'lift:A', week, historyFor), 'incline-bench');
+  assert.ok(top(5)[0].weightKg < 100, 'the deload is lighter than the last top set');
+  assert.ok(top(4)[0].weightKg >= 100, 'a working week is not');
+  assert.ok(top(5).length < top(4).length, 'and shorter');
+});

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 
 /**
  * Program v3 — the pieces pulled forward from the deferred list because the

@@ -1054,6 +1054,9 @@ function mountRun(screen, session, ctx) {
           if (km) draft.distanceKm = km;
           if (track?.length > 1) draft.track = downsample(track, { minMeters: 10 });
           mode = km ? 'gps' : 'manual';
+          // A tracker still held here would come back as a fresh "Start run"
+          // instead of the route that was just recorded.
+          stopTracker();
           save();
           render();
         },

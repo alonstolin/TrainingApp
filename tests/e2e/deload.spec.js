@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 
 /**
  * The deload week is the program path most likely to be wrong and least likely

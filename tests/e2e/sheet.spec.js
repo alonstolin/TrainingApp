@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 
 /** Swipe-down-to-dismiss on bottom sheets. */
 
@@ -30,7 +30,7 @@ async function openSheet(page) {
  * dispatching them in one batch would give every event the same time and make
  * velocity (and therefore flick detection) meaningless.
  */
-async function dragDown(page, { from, distance, steps = 12, pause = 12 }) {
+async function dragDown(page, { from, distance, steps = 12, pause = 12, end = 'pointerup' }) {
   const fire = (type, x, y) =>
     page.evaluate(
       ({ type, x, y }) => {
@@ -60,7 +60,7 @@ async function dragDown(page, { from, distance, steps = 12, pause = 12 }) {
     await fire('pointermove', from.x, from.y + (distance * i) / steps);
     if (pause) await page.waitForTimeout(pause);
   }
-  await fire('pointerup', from.x, from.y + distance);
+  await fire(end, from.x, from.y + distance);
 }
 
 async function handlePoint(page) {
@@ -91,6 +91,14 @@ test('a small drag springs back instead of dismissing', async ({ page }) => {
   await page.waitForTimeout(400);
   const transform = await page.locator('.sheet').evaluate((n) => getComputedStyle(n).transform);
   expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(transform);
+});
+
+test('a drag the phone takes over springs back, however far it went', async ({ page }) => {
+  await boot(page);
+  await openSheet(page);
+  await dragDown(page, { from: await handlePoint(page), distance: 260, end: 'pointercancel' });
+  await page.waitForTimeout(400);
+  await expect(page.locator('.sheet')).toBeVisible();
 });
 
 test('a quick flick dismisses even without much distance', async ({ page }) => {

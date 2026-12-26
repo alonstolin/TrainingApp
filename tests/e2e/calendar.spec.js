@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 
 function watchErrors(page) {
   const errors = [];

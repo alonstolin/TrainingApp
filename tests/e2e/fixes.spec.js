@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 import { startLift } from './_helpers.js';
 
 const boot = async (page) => {

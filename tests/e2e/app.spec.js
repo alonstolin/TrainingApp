@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 import { startLift } from './_helpers.js';
 
 /** Fail loudly on any console error or uncaught exception. */
@@ -78,6 +78,19 @@ test('logs a full lift session end to end and it survives a reload', async ({ pa
 
   // Hard reload mid-session. Every set is persisted the instant it is logged, so
   // nothing should be lost even though iOS can kill a backgrounded app at will.
+  // Nothing here asks for the write; the test only waits for the disk, because
+  // it can leave the page faster than any finger could.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const db = await import('/TrainingApp/src/data/db.js');
+          const sessions = await db.getAll(db.STORES.sessions);
+          return sessions.some((s) => s.entries?.some((e) => e.sets?.some((x) => x.done)));
+        }),
+      { timeout: 1_000 }
+    )
+    .toBe(true);
   await page.goto('about:blank');
   await page.goto(sessionUrl);
   await expect(page.locator('.setrow--done').first()).toBeVisible({ timeout: 10_000 });
