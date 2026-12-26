@@ -29,9 +29,8 @@ specific and numeric; he reads research and does not want cheerleading.
    vs the one-per-block expectation.
 5. **Next steps.** Concrete, ordered, and only what the rules and data
    support. Distinguish: (a) do now inside the program (a swap, a deload, a
-   rung held) — no review needed; (b) a program change — must go through the
-   Opus reviewer (`.claude/agents/program-reviewer.md`) before anything in
-   `src/program/` changes; say so and ask before spawning it.
+   rung held) — no review needed; (b) a program change — needs the athlete's
+   approval before anything in `src/program/` changes; say so and ask.
 6. **Record.** If anything is decided, append a dated entry to
    `coach/DECISIONS.md` with the data it rested on. Update
    `research/BRIEF.md` if the athlete profile changed (bodyweight band,

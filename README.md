@@ -299,9 +299,9 @@ is public.
 The run logger offers three ways to fill itself in:
 
 - **Stopwatch** — start/pause, screen kept awake, fills the duration.
-- **Track with GPS** — live distance, rolling pace and a traced route, filling in
-  both distance and duration. The route is drawn as a plain SVG outline with no map
-  tiles, so it costs no network and works offline like everything else.
+- **Track with GPS** — live distance, rolling pace and a traced route on the map,
+  filling in both distance and duration. Offline, a tile never viewed is a grey
+  square and the route still draws on it.
 - **By hand** — the steppers, as before.
 
 **iOS suspends web apps when the screen locks**, so GPS records nothing while the
@@ -348,13 +348,10 @@ smooth and you cut every corner, turning inflation into *under*-reporting. That
 would be the worse bug — it makes you look slower than you were and compounds
 into the 10K ramp — so a test asserts the error is not biased downward.
 
-There is deliberately **no map and no route planning**. That was considered and
-dropped in favour of tracking; adding a tile layer later touches none of this.
-
 ## Development
 
 ```bash
-npm install          # devDependencies only — the app itself ships zero dependencies
+npm install          # devDependencies only — the app ships one library, vendored Leaflet
 npm test             # unit tests for src/core (node --test, no browser)
 npm run serve        # http://localhost:4173/TrainingApp/  ← same subpath as GitHub Pages
 npm run test:e2e     # Playwright, WebKit + iPhone emulation
@@ -362,6 +359,7 @@ npm run build:sw     # regenerate the service worker precache list + version sta
 npm run verify       # check:sw + unit tests
 npm run verify:live  # smoke-test the DEPLOYED site (install reqs, SW scope, offline, logging)
 npm run shots        # seed 6 weeks of data and screenshot every screen
+npm run review       # coaching report from a backup (see Reviewing the log)
 npm run deploy       # build:sw + commit + push
 ```
 
@@ -377,10 +375,17 @@ under a scope it does not own by default. Run it after any deploy.
 index.html  manifest.webmanifest  sw.js  .nojekyll
 src/
   core/      ← STRICTLY DOM-FREE. All the hard logic. Unit-tested in Node.
-             dates · schedule · prescribe · progression · stats · schema · calendar · geo · updates
+             dates · ids · schedule · prescribe · progression · attendance · stats · schema ·
+             calendar · geo · routes · updates
   data/      db (IndexedDB) · store (in-memory + indexes) · backup
-  program/   exercises.js · program.v1.js   ← the program, as data
-  ui/        dom · chart · stepper · timer · sheet · toast · runtracker + screens/
+  program/   index.js (registry) · exercises.js · program.v3.js (current) · program.v1.js (v2, the record)
+  ui/        dom · chart · chrome · map · stepper · timer · sheet · toast · runtracker + screens/
+vendor/leaflet/   the one runtime dependency
+tests/       unit/ (node --test) · e2e/ (Playwright)
+tools/       service-worker manifest, local server, review report, physique frames, screenshots
+research/    the evidence and SYNTHESIS.md, the spec the program implements
+coach/       the review loop and DECISIONS.md
+docs/agents/ conventions for Claude Code
 ```
 
 The DOM-free rule on `src/core/` is what makes the schedule and progression logic testable in Node with no browser and no bundler.
@@ -391,10 +396,10 @@ The DOM-free rule on `src/core/` is what makes the schedule and progression logi
 
 Two rules: **bump `version` on any edit**, and reference exercises by their permanent slug. Never rename an `id` or delete an exercise — set `retired: true` so old sessions still render.
 
-Program changes go through the research team in `.claude/agents/` (four Sonnet specialists, one Opus reviewer) and land in `research/SYNTHESIS.md` before they land here; `research/REVIEW.md` shows what that step catches.
+A program change needs the athlete's approval and a dated entry in `coach/DECISIONS.md` before it lands here. `research/REVIEW.md` is the audit version 3 was revised against.
 
 ### Two things to be careful with
 
 - **`updateViaCache: 'none'`** on the service worker registration. GitHub Pages serves `sw.js` with `max-age=600`; without that flag the browser checks a cached copy of the worker and deploys land unpredictably.
-- **Progression lookups are scoped by `dayKey` and skip deloads.** Both filters exist because of bugs that silently destroy progression: without the day scope the heavy day reads the volume day's sets, finds no probe, and restarts from scratch; without the deload filter, the session after a deload treats the deliberately-light deload load as the new baseline and resets you ~15% backwards every block. Moving an exercise between days hits the same trap — use `historyAliasDayKey`.
+- **Progression lookups are scoped by `dayKey` and skip deloads.** Both filters exist because of bugs that silently destroy progression: without the day scope the heavy day reads the volume day's sets, finds no probe, and restarts from scratch; without the deload filter, the session after a deload treats the deliberately light deload load as the new baseline and sets you back every block. Moving an exercise between days hits the same trap — use `historyAliasDayKey`.
 - **Never snap typed input to the stepper grid.** Doing so turned an entered 6.25 into 7.5, i.e. the app logging a weight that was never lifted. `+`/`−` moves *by* the step from wherever the value is; only float drift is rounded away.
