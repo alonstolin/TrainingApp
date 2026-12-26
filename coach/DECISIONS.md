@@ -4,6 +4,18 @@ Dated. Newest first. Each entry says what changed, what data or evidence it
 rested on, and where the detail lives. This is the memory of the program that
 survives any chat.
 
+## 2026-12-26 — The research team is retired
+
+**What:** the strength, hypertrophy and concurrent-training agents and the
+`program-reviewer` are deleted. A program change now needs the athlete's
+approval and an entry here, not a reviewer pass. `running-coach` and
+`physique-analyst` stay, because the 10K plan and the physique audits do. No
+prescription changed.
+
+**Basis:** the athlete is replacing the custom program with ready-made
+structured programs, so there is no program design left for that team to argue
+with. Their reports stay in `research/`, because v3's numbers cite them.
+
 ## 2026-10-03 — Goal headlines: how the estimated 1RM is read
 
 **What:** Progress now opens on the two goals (issue #7). The order is the

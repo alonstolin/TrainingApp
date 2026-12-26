@@ -1,5 +1,9 @@
 # Research Brief
 
+> **Historical.** This brief commissioned the September 2026 research and describes
+> program v2 and the athlete as he was then. For the program in force, read
+> `src/program/program.v3.js` and `coach/DECISIONS.md`.
+
 Read this in full before doing anything. You are one of several specialist
 researchers working in parallel. You cannot see each other's work or the
 conversation that commissioned this. Everything you need is in this file and in
