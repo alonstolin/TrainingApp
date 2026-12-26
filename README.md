@@ -1,6 +1,6 @@
 # Training
 
-An offline iPhone web app holding a strength + hypertrophy + 10K running program, and logging every set, run and core session against it.
+An offline iPhone web app for following a structured lifting program beside a 10K running plan, and logging every set and run against it.
 
 Built for one person: an experienced natural lifter (10+ years) who wants to add weight to **incline bench press, overhead press and weighted pull-ups**, run a hypertrophy block around **shoulders and arms**, and go from a 10–15 minute jog to a continuous **10K** — while starting core training essentially from scratch.
 
@@ -38,7 +38,28 @@ explicitly at startup, not just `updatefound`.
 
 ---
 
-## The program
+## Following a structured program
+
+The app can follow any of several 12-week programs. They are bought material and this repository is public, so none of their content is here: it is one private file you load on the phone.
+
+1. **Settings → Export backup** first, whenever you update.
+2. Save the programs file to the phone (Files), then **Today → Programs → Choose the programs file**. Once is enough.
+3. **Start this program**, and choose your training days.
+
+- **A log per program.** Starting a program opens its own log. Switching keeps your place in each, and starting one again opens a new log. History and Progress show one log at a time.
+- **Weights belong to a machine.** Add your gyms, then tap the square beside the exercise to say which machine you are on and photograph it. The photo shows beside that exercise from then on, and only that machine's own numbers are filled in. On a machine you have not used before the weight starts empty, with your last number elsewhere shown for reference only. Barbell and dumbbell weights are shared between gyms.
+- **Progression** is the programs' own rule: when every set reaches the top of the rep range, add weight. If that drops you below the range, go back and work two reps past the top first.
+- **Swaps** offer the program's own substitutes, for today or for the rest of the program at that gym.
+- **The 10K plan** runs beside it on Tuesday and Saturday.
+- **The old program's** workouts stay in History and Progress as a read-only log.
+
+Photos and programs live only on the phone and in its backup file.
+
+---
+
+## The original program
+
+Everything from here to *Two gyms* describes the program the app was built around. Its running plan is still the one in use; its lifting is history once a structured program is started.
 
 Version 3. The design was re-derived by a five-agent research pass (four specialist coaches, one adversarial reviewer) and the result is in [research/SYNTHESIS.md](research/SYNTHESIS.md) — every number below cites a section there. The athlete brief the research was written against is [research/BRIEF.md](research/BRIEF.md).
 
@@ -216,6 +237,8 @@ at the day it came from; the alias is consulted only when the current day has no
 history, so it retires itself after one session.
 
 ## Two gyms, many cable stations
+
+This is how the original program does it. A structured program goes by machine, as described above.
 
 Cable stacks, selectorised machines and Smith bars are not the same weight from
 one gym to the next — or from one station to the next inside a gym. So each

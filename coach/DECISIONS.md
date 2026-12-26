@@ -4,6 +4,29 @@ Dated. Newest first. Each entry says what changed, what data or evidence it
 rested on, and where the detail lives. This is the memory of the program that
 survives any chat.
 
+## 2026-12-26 — Ready-made programs replace the custom one
+
+**What:** the athlete no longer follows the custom program (v3). They choose
+one of four bought 12-week programs, each with its own log. The 10K plan
+carries on beside them on Tuesday and Saturday. The custom program's sessions
+stay as a read-only log.
+
+- **Progression** follows the programs' own rule: every set at the top of the
+  range, add weight; if that drops below the range, return to the old weight
+  and reach two reps past the top first. The v3 reference engine does not
+  apply to them.
+- **What a weight may be compared with:** the same line of the same log, and
+  for cables, machines and Smith bars the same physical machine. Anything
+  else is shown for reference and never filled in.
+- **Position** follows completed and skipped workouts, not the calendar, as
+  before. A program's own light weeks come with it and are not tied to the
+  running down-weeks.
+- **The review's lifting rules** (stall, volume, deload, core) stop firing
+  while a structured program is followed; the running rules stay.
+
+**Basis:** the athlete's decision, 2026-12-26. The programs' content is not in
+this public repository.
+
 ## 2026-12-26 — The research team is retired
 
 **What:** the strength, hypertrophy and concurrent-training agents and the

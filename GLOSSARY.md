@@ -8,7 +8,7 @@ A single-user training program for strength, hypertrophy and a 10K, and the log 
 
 **Day**:
 One of the program's templates, such as Upper Push or the long run: what a session of that kind prescribes.
-_Avoid_: Workout, template, routine
+_Avoid_: Template, routine
 
 **Session**:
 One occurrence of a day that has a record, because it was started, completed or skipped.
@@ -25,6 +25,28 @@ _Avoid_: Schedule, plan
 **Bonus day**:
 An optional day outside the template week. Its sets count as performed, so it can pay back a shortfall, but it is never part of the target.
 _Avoid_: Extra session, optional workout
+
+### Structured programs
+
+**Program**:
+A 12-week plan the athlete can choose to follow, imported from a private file. The program built into the app is called the old program.
+_Avoid_: Plan, routine
+
+**Log**:
+One time through a program, with its own history and place. Starting a program again opens a new log.
+_Avoid_: Cycle, run
+
+**Workout**:
+One training day of a structured program, such as Upper. In the old program the same thing is called a day.
+_Avoid_: Day, session
+
+**Slot**:
+One line of a workout: an exercise with its sets, reps and effort. Weights are remembered per slot.
+_Avoid_: Block, entry
+
+**Machine**:
+One physical machine in one gym, with a photo. Weights on two machines are never compared.
+_Avoid_: Station, equipment
 
 ### Attendance
 
