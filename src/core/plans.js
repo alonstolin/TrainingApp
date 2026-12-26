@@ -243,12 +243,12 @@ export function suggestPlanSets(rows, spec, exercise) {
   const ex = typeof exercise === 'string' ? getExercise(exercise) : exercise;
   const { repMin, repMax, sets: n } = spec;
   const all = (rows ?? []).filter((r) => done(r.sets).length);
-  // Better means heavier; at the same weight, more reps over as many sets as
-  // both weeks have.
-  const past = fromFullWeek(all, ({ sets }, other) => {
-    const top = topWeight(done(sets));
-    const n = Math.min(done(sets).length, done(other.sets).length);
-    return done(sets).slice(0, n).reduce((sum, s) => sum + ((s.weightKg ?? 0) === top ? s.reps : 0), top * 1000);
+  // Better means heavier; at the same weight, more reps over as many of those
+  // sets as both weeks have; then more sets.
+  const heavy = (r) => done(r.sets).filter((s) => (s.weightKg ?? 0) === topWeight(done(r.sets)));
+  const past = fromFullWeek(all, (row, other) => {
+    const n = Math.min(heavy(row).length, heavy(other).length);
+    return topWeight(done(row.sets)) * 1000 + heavy(row).slice(0, n).reduce((sum, s) => sum + s.reps, 0) + heavy(row).length / 100;
   });
   const from = past === all ? '' : 'Building on your last full week. ';
   const fill = (fn) => Array.from({ length: n }, (_, i) => fn(i));
