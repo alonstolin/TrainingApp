@@ -16,15 +16,23 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    {
-      name: 'iphone-webkit',
-      use: { ...devices['iPhone 14'], browserName: 'webkit' },
-    },
+    // CHROMIUM_PATH runs the suite in a Chromium that is already installed, for
+    // machines where WebKit cannot be. WebKit is what the iPhone runs, and CI.
+    process.env.CHROMIUM_PATH
+      ? {
+          name: 'iphone-chromium',
+          use: { ...devices['iPhone 14'], browserName: 'chromium', launchOptions: { executablePath: process.env.CHROMIUM_PATH } },
+        }
+      : {
+          name: 'iphone-webkit',
+          use: { ...devices['iPhone 14'], browserName: 'webkit' },
+        },
   ],
   webServer: {
     command: 'node tools/serve.mjs',
     url: 'http://localhost:4173/TrainingApp/',
-    reuseExistingServer: true,
+    // The full run needs its own server: see tools/functions.mjs.
+    reuseExistingServer: !process.env.REPORT_FUNCTIONS,
     timeout: 20_000,
   },
 });

@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Offline PWA for a strength + hypertrophy + 10K running program. Zero runtime dependencies — devDependencies are for testing only and are never shipped.",
+  "description": "Offline PWA for a strength + hypertrophy + 10K running program. One vendored runtime dependency (Leaflet) — devDependencies are for testing only and are never shipped.",
   "scripts": {
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "test:e2e": "playwright test",
+    "test:all": "node tools/test-all.mjs",
     "serve": "node tools/serve.mjs",
     "build:sw": "node tools/gen-sw-manifest.mjs",
     "check:sw": "node tools/gen-sw-manifest.mjs --check",
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",
+    "acorn": "^8.19.2",
     "fake-indexeddb": "^6.0.0"
   }
 }

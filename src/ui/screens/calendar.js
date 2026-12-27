@@ -14,12 +14,34 @@ import { CURRENT_PROGRAM } from '../../program/index.js';
 import { buildCalendar, weekPattern, monthGrid, projectGoalDate } from '../../core/calendar.js';
 import { resolveLiftSession, resolveRunSession } from '../../core/prescribe.js';
 import { trainingDate, parseLocalDate, formatDate, formatRelativeDate, addDays, dayName } from '../../core/dates.js';
+import { activeLog, mergePlanCalendar } from '../../core/plans.js';
 import { navigate } from '../../router.js';
 import { routeFitCard } from './routes.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** The calendar for whatever is being followed: runs always, plus its workouts. */
+function calendarDays(opts) {
+  const { sessions, meta, pack } = store.getState();
+  const days = buildCalendar(store.baseState(), CURRENT_PROGRAM, { ...opts, includeOptional: true });
+  return mergePlanCalendar(days, { sessions, meta, pack, today: opts.today });
+}
+
+/** The weekly rhythm; a structured program puts its workouts on the chosen days. */
+function rhythm() {
+  const pattern = weekPattern(CURRENT_PROGRAM);
+  const log = activeLog(store.getState().meta);
+  const program = store.programOf(log);
+  if (!program) return pattern;
+  let next = 0;
+  return pattern.map((d) => {
+    const w = log.days.includes(d.dow) ? program.workouts[next++] : null;
+    const slots = [...(w ? [{ track: 'lift', short: w.name }] : []), ...d.slots.filter((x) => x.track === 'run')];
+    return { ...d, slots, isRest: !slots.some((x) => !x.optional) };
+  });
+}
 
 /** Status → dot modifier. Facts are solid, forecasts are outlined. */
 const dotClass = (e) =>
@@ -92,6 +114,17 @@ function dayDetailSheet(dayEntry) {
       }
     }
 
+    if (e.plan) {
+      const program = store.programOf(activeLog(store.getState().meta));
+      const resolved = store.resolveWorkout(e.plan.week, e.plan.workoutKey);
+      append(card, [
+        el('ul.stack', { style: { marginTop: '0.75rem', gap: '0.3rem' } },
+          ...resolved.entries.map((x) => el('li.row-between.small', null, el('span.truncate.grow', { text: x.name }), el('span.dim.num', { text: x.label }))),
+        ),
+        el('p.xs.dim', { style: { marginTop: '0.6rem' }, text: [program.name, resolved.weekLabel].filter(Boolean).join(' · ') }),
+      ]);
+    }
+
     // For a planned run day: its target, and the saved routes that fit it.
     // Suggested only — the route is still chosen when the run starts.
     if (e.projected && e.track === 'run' && e.key?.startsWith('run:')) {
@@ -142,7 +175,8 @@ export default function mountCalendar(root) {
   }
 
   const render = () => {
-    const state = store.getState();
+    const state = store.baseState();
+    const following = activeLog(state.meta) != null;
     screen.textContent = '';
 
     const goal = projectGoalDate(state, CURRENT_PROGRAM, today);
@@ -161,7 +195,7 @@ export default function mountCalendar(root) {
     ]);
 
     // ---- the fixed weekly rhythm
-    const pattern = weekPattern(CURRENT_PROGRAM);
+    const pattern = rhythm();
     const strip = el('div.weekstrip');
     for (const d of pattern) {
       strip.appendChild(
@@ -187,18 +221,15 @@ export default function mountCalendar(root) {
       strip,
       el('p.xs.dim', {
         style: { marginTop: '0.5rem' },
-        text: 'Legs early, long run on Saturday five days clear of them, and the heavy upper days spread across the rest. Thursday is a spare slot, not an obligation.',
+        text: following
+          ? 'Your training days, with the 10K runs beside them. Change the days in Programs.'
+          : 'Legs early, long run on Saturday five days clear of them, and the heavy upper days spread across the rest. Thursday is a spare slot, not an obligation.',
       }),
     ]);
 
     // ---- month navigation
     const grid = monthGrid(year, month);
-    const days = buildCalendar(state, CURRENT_PROGRAM, {
-      from: grid.first,
-      to: grid.last,
-      today,
-      includeOptional: true,
-    });
+    const days = calendarDays({ from: grid.first, to: grid.last, today });
     const byDate = new Map(days.map((d) => [d.date, d]));
 
     const nav = el(
@@ -263,12 +294,7 @@ export default function mountCalendar(root) {
     );
 
     // ---- the next week, spelled out
-    const upcoming = buildCalendar(state, CURRENT_PROGRAM, {
-      from: today,
-      to: addDays(today, 7),
-      today,
-      includeOptional: true,
-    });
+    const upcoming = calendarDays({ from: today, to: addDays(today, 7), today });
 
     const list = el('div.listgroup');
     for (const d of upcoming) {
@@ -277,7 +303,9 @@ export default function mountCalendar(root) {
       const title = required.length
         ? required.map((e) => e.name).join(' + ')
         : workEntries.length
-          ? 'Rest — bonus day available'
+          ? following
+            ? 'Rest, or an optional run'
+            : 'Rest — bonus day available'
           : 'Rest';
 
       list.appendChild(
@@ -317,7 +345,7 @@ export default function mountCalendar(root) {
 
   render();
   if (reopen) {
-    const [entry] = buildCalendar(store.getState(), CURRENT_PROGRAM, { from: reopen, to: reopen, today, includeOptional: true });
+    const [entry] = calendarDays({ from: reopen, to: reopen, today });
     dayDetailSheet(entry);
   }
   return { unmount: store.subscribe(render) };

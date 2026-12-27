@@ -348,3 +348,32 @@ test('the shortfall section reads sessions, then skips, then shortfall, with the
   assert.match(triceps[1], /attendance/, 'short because skipped reads as a schedule problem');
   assert.doesNotMatch(triceps[1], /volume/);
 });
+
+test('structured programs get their own section, and stop the original lifting rules', async () => {
+  const { miniPack } = await import('../fixtures/mini-pack.mjs');
+  const { sessions, meta } = simulate();
+  const workout = (id, date, week, kg) => ({
+    id, date, startedAt: 1, updatedAt: 1, status: 'completed', kind: 'lift', dayKey: 'plan:upper', gymId: 'g1', bodyweightKg: 82,
+    programRef: { programId: 'alpha', logId: 'L1', week, workoutKey: 'upper', version: 1, dayKey: 'plan:upper' },
+    prescriptionSnapshot: { dayKey: 'plan:upper', name: 'Alpha Upper', entries: [] },
+    entries: [{ entryId: 'e0', exerciseId: 'tp:row-machine', slotKey: 'upper-1', machineId: 'm1', order: 0, sets: [{ setId: 's0', index: 0, type: 'work', weightKg: kg, reps: 8, rpe: 9, done: true }] }],
+  });
+  const backup = buildBackup(
+    { ...meta, programLogs: [{ id: 'L1', programId: 'alpha', startedAt: '2026-10-26', days: [1, 3], swaps: {} }], activeLogId: 'L1' },
+    [...sessions, workout('p1', '2026-10-26', 1, 60), workout('p2', '2026-11-02', 2, 65)], [], 'test',
+    { machines: [{ id: 'm1', name: 'Black row', gymId: 'g1', exerciseIds: [], photo: null }], pack: miniPack() },
+  );
+  backup.exportedAt = '2026-11-20T12:00:00.000Z';
+  const dir = tmp();
+  const file = path.join(dir, 'b.json');
+  fs.writeFileSync(file, JSON.stringify(backup));
+  const r = spawnSync('node', ['tools/review.mjs', file, '--stdout'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /### Program Alpha, started 2026-10-26 \(following\)/);
+  assert.match(r.stdout, /\| Alpha Upper \| Test Row Machine \| Black row \| 2 \| 60 kg × 8 \| 65 kg × 8 \|/);
+  const rules = r.stdout.split('## Rules that fired')[1];
+  assert.doesNotMatch(rules, /\*\*(stall|watch|deload|volume|core)\*\*/);
+  // The weeks after the switch are not weeks the old program was missed in.
+  const ledger = r.stdout.split('### Sessions per week')[1].split('###')[0];
+  assert.doesNotMatch(ledger, /2026-11-/);
+});

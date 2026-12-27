@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 
 /**
  * Program v3 — the pieces pulled forward from the deferred list because the
@@ -12,9 +12,8 @@ const boot = async (page) => {
 };
 
 const startVia = async (page, name) => {
-  const other = page.locator('button', { hasText: 'Something else' });
-  if (await other.count()) await other.click();
-  else await page.locator('button', { hasText: 'Train something anyway' }).click();
+  // One locator that waits: counting first races the app's boot after a reload.
+  await page.locator('button', { hasText: /Something else|Train something anyway/ }).first().click();
   await page.locator('.sheet .listitem', { hasText: name }).first().click();
 };
 
@@ -178,8 +177,7 @@ test('the bonus day is withdrawn outside probe weeks', async ({ page }) => {
   });
   await page.goto('./');
   await expect(page.locator('.page-sub')).toContainText('test week');
-  const other = page.locator('button', { hasText: 'Something else' });
-  if (await other.count()) await other.click();
-  else await page.locator('button', { hasText: 'Train something anyway' }).click();
+  // One locator that waits: counting first races the app's boot after a reload.
+  await page.locator('button', { hasText: /Something else|Train something anyway/ }).first().click();
   await expect(page.locator('.sheet .listitem', { hasText: 'Bonus' }).locator('.pill')).toHaveText('NOT THIS WEEK');
 });

@@ -28,6 +28,7 @@
 import { dayOfWeek, addDays, daysBetween, trainingDate, startOfWeek } from './dates.js';
 import { resolveSession, weekModifier } from './prescribe.js';
 import { getExercise } from '../program/exercises.js';
+import { isPlanSession } from './plans.js';
 
 const LOOKBACK_CAP_DAYS = 60; // ceiling on the missed-slot walk
 
@@ -190,7 +191,8 @@ export function mesoState(program, { liftDates = [], longRunDates = [], date, me
  */
 export function deriveCursors(sessions, program, opts = {}) {
   const today = opts.today ?? trainingDate();
-  const settled = sessions.filter(isSettled);
+  // Workouts of a structured program (core/plans.js) keep their own cursor.
+  const settled = sessions.filter((s) => isSettled(s) && !isPlanSession(s));
 
   const lifts = settled.filter((s) => s.kind === 'lift' && s.dayKey !== 'lift:E');
   const liftPosition = lifts.length;

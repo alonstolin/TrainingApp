@@ -12,14 +12,17 @@
 
 const DB_NAME = 'training-app';
 // v2 added the routes store. onupgradeneeded only creates what is missing, so
-// an upgrade from v1 keeps every session exactly where it was.
-const DB_VERSION = 2;
+// an upgrade keeps every session exactly where it was. v3 added machines (with
+// their photos) and packs (the imported programs file).
+const DB_VERSION = 3;
 
 export const STORES = {
   sessions: 'sessions',
   meta: 'meta',
   backups: 'backups',
   routes: 'routes',
+  machines: 'machines',
+  packs: 'packs',
 };
 
 let dbPromise = null;
@@ -50,6 +53,12 @@ export function openDb() {
       if (!db.objectStoreNames.contains(STORES.routes)) {
         db.createObjectStore(STORES.routes, { keyPath: 'id' });
       }
+      if (!db.objectStoreNames.contains(STORES.machines)) {
+        db.createObjectStore(STORES.machines, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORES.packs)) {
+        db.createObjectStore(STORES.packs, { keyPath: 'id' });
+      }
       void ev;
     };
 
@@ -73,7 +82,13 @@ function tx(db, storeNames, mode, fn) {
     t.oncomplete = () => resolve(result);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error ?? new Error('Transaction aborted'));
-    result = fn(t);
+    try {
+      result = fn(t);
+    } catch (e) {
+      // Otherwise what was written before the error would still be kept.
+      t.abort();
+      reject(e);
+    }
   });
 }
 
@@ -118,13 +133,20 @@ export async function get(storeName, key) {
   return wrap(t.objectStore(storeName).get(key));
 }
 
-/** Replace an entire store's contents atomically — used by "replace" imports. */
-export async function replaceAll(storeName, values) {
+/**
+ * Replace the contents of several stores, all or nothing: an import that runs
+ * out of room half way must leave the phone as it was.
+ *
+ * @param byStore { storeName: values }
+ */
+export async function replaceStores(byStore) {
   const db = await openDb();
-  return tx(db, [storeName], 'readwrite', (t) => {
-    const store = t.objectStore(storeName);
-    store.clear();
-    for (const v of values) store.put(v);
+  return tx(db, Object.keys(byStore), 'readwrite', (t) => {
+    for (const [name, values] of Object.entries(byStore)) {
+      const store = t.objectStore(name);
+      store.clear();
+      for (const v of values) store.put(v);
+    }
   });
 }
 
@@ -156,5 +178,5 @@ export async function storageEstimate() {
 
 /** Nuclear option, exposed in Settings. Never called automatically. */
 export async function wipeAll() {
-  await Promise.all([clear(STORES.sessions), clear(STORES.meta), clear(STORES.backups), clear(STORES.routes)]);
+  await Promise.all(Object.values(STORES).map(clear));
 }

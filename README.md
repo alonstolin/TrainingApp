@@ -1,6 +1,6 @@
 # Training
 
-An offline iPhone web app holding a strength + hypertrophy + 10K running program, and logging every set, run and core session against it.
+An offline iPhone web app for following a structured lifting program beside a 10K running plan, and logging every set and run against it.
 
 Built for one person: an experienced natural lifter (10+ years) who wants to add weight to **incline bench press, overhead press and weighted pull-ups**, run a hypertrophy block around **shoulders and arms**, and go from a 10–15 minute jog to a continuous **10K** — while starting core training essentially from scratch.
 
@@ -38,7 +38,28 @@ explicitly at startup, not just `updatefound`.
 
 ---
 
-## The program
+## Following a structured program
+
+The app can follow any of several 12-week programs. They are bought material and this repository is public, so none of their content is here: it is one private file you load on the phone.
+
+1. **Settings → Export backup** first, whenever you update.
+2. Save the programs file to the phone (Files), then **Today → Programs → Choose the programs file**. Once is enough.
+3. **Start this program**, and choose your training days.
+
+- **A log per program.** Starting a program opens its own log. Switching keeps your place in each, and starting one again opens a new log. History and Progress show one log at a time.
+- **Weights belong to a machine.** Add your gyms, then tap the square beside the exercise to say which machine you are on and photograph it. The photo shows beside that exercise from then on, and only that machine's own numbers are filled in. On a machine you have not used before the weight starts empty, with your last number elsewhere shown for reference only. Barbell and dumbbell weights are shared between gyms.
+- **Progression** is the programs' own rule: when every set reaches the top of the rep range, add weight. If that drops you below the range, go back and work two reps past the top first.
+- **Swaps** offer the program's own substitutes, for today or for the rest of the program at that gym.
+- **The 10K plan** runs beside it on Tuesday and Saturday.
+- **The old program's** workouts stay in History and Progress as a read-only log.
+
+Photos and programs live only on the phone and in its backup file.
+
+---
+
+## The original program
+
+Everything from here to *Two gyms* describes the program the app was built around. Its running plan is still the one in use; its lifting is history once a structured program is started.
 
 Version 3. The design was re-derived by a five-agent research pass (four specialist coaches, one adversarial reviewer) and the result is in [research/SYNTHESIS.md](research/SYNTHESIS.md) — every number below cites a section there. The athlete brief the research was written against is [research/BRIEF.md](research/BRIEF.md).
 
@@ -217,6 +238,8 @@ history, so it retires itself after one session.
 
 ## Two gyms, many cable stations
 
+This is how the original program does it. A structured program goes by machine, as described above.
+
 Cable stacks, selectorised machines and Smith bars are not the same weight from
 one gym to the next — or from one station to the next inside a gym. So each
 exercise in the catalogue says what its load is set on (`equipment`), and for
@@ -299,9 +322,9 @@ is public.
 The run logger offers three ways to fill itself in:
 
 - **Stopwatch** — start/pause, screen kept awake, fills the duration.
-- **Track with GPS** — live distance, rolling pace and a traced route, filling in
-  both distance and duration. The route is drawn as a plain SVG outline with no map
-  tiles, so it costs no network and works offline like everything else.
+- **Track with GPS** — live distance, rolling pace and a traced route on the map,
+  filling in both distance and duration. Offline, a tile never viewed is a grey
+  square and the route still draws on it.
 - **By hand** — the steppers, as before.
 
 **iOS suspends web apps when the screen locks**, so GPS records nothing while the
@@ -348,13 +371,11 @@ smooth and you cut every corner, turning inflation into *under*-reporting. That
 would be the worse bug — it makes you look slower than you were and compounds
 into the 10K ramp — so a test asserts the error is not biased downward.
 
-There is deliberately **no map and no route planning**. That was considered and
-dropped in favour of tracking; adding a tile layer later touches none of this.
-
 ## Development
 
 ```bash
-npm install          # devDependencies only — the app itself ships zero dependencies
+npm install          # devDependencies only — the app ships one library, vendored Leaflet
+npm run test:all     # every check below plus "no function untested"; what CI runs
 npm test             # unit tests for src/core (node --test, no browser)
 npm run serve        # http://localhost:4173/TrainingApp/  ← same subpath as GitHub Pages
 npm run test:e2e     # Playwright, WebKit + iPhone emulation
@@ -362,6 +383,7 @@ npm run build:sw     # regenerate the service worker precache list + version sta
 npm run verify       # check:sw + unit tests
 npm run verify:live  # smoke-test the DEPLOYED site (install reqs, SW scope, offline, logging)
 npm run shots        # seed 6 weeks of data and screenshot every screen
+npm run review       # coaching report from a backup (see Reviewing the log)
 npm run deploy       # build:sw + commit + push
 ```
 
@@ -377,10 +399,18 @@ under a scope it does not own by default. Run it after any deploy.
 index.html  manifest.webmanifest  sw.js  .nojekyll
 src/
   core/      ← STRICTLY DOM-FREE. All the hard logic. Unit-tested in Node.
-             dates · schedule · prescribe · progression · stats · schema · calendar · geo · updates
+             dates · ids · schedule · prescribe · progression · attendance · stats · schema ·
+             calendar · geo · routes · updates
   data/      db (IndexedDB) · store (in-memory + indexes) · backup
-  program/   exercises.js · program.v1.js   ← the program, as data
-  ui/        dom · chart · stepper · timer · sheet · toast · runtracker + screens/
+  program/   index.js (registry) · exercises.js · program.v3.js (current) · program.v1.js (v2, the record)
+  ui/        dom · chart · chrome · map · stepper · timer · sheet · toast · runtracker + screens/
+vendor/leaflet/   the one runtime dependency
+tests/       unit/ (node --test) · e2e/ (Playwright)
+tools/       the full test run, service-worker manifest, local server, review report, physique frames, screenshots
+research/    the evidence and SYNTHESIS.md, the spec the program implements
+coach/       the review loop and DECISIONS.md
+docs/agents/ conventions for Claude Code
+.claude/     rules Claude Code loads per part of the code, and the lock on tests/
 ```
 
 The DOM-free rule on `src/core/` is what makes the schedule and progression logic testable in Node with no browser and no bundler.
@@ -391,10 +421,10 @@ The DOM-free rule on `src/core/` is what makes the schedule and progression logi
 
 Two rules: **bump `version` on any edit**, and reference exercises by their permanent slug. Never rename an `id` or delete an exercise — set `retired: true` so old sessions still render.
 
-Program changes go through the research team in `.claude/agents/` (four Sonnet specialists, one Opus reviewer) and land in `research/SYNTHESIS.md` before they land here; `research/REVIEW.md` shows what that step catches.
+A program change needs the athlete's approval and a dated entry in `coach/DECISIONS.md` before it lands here. `research/REVIEW.md` is the audit version 3 was revised against.
 
 ### Two things to be careful with
 
 - **`updateViaCache: 'none'`** on the service worker registration. GitHub Pages serves `sw.js` with `max-age=600`; without that flag the browser checks a cached copy of the worker and deploys land unpredictably.
-- **Progression lookups are scoped by `dayKey` and skip deloads.** Both filters exist because of bugs that silently destroy progression: without the day scope the heavy day reads the volume day's sets, finds no probe, and restarts from scratch; without the deload filter, the session after a deload treats the deliberately-light deload load as the new baseline and resets you ~15% backwards every block. Moving an exercise between days hits the same trap — use `historyAliasDayKey`.
+- **Progression lookups are scoped by `dayKey` and skip deloads.** Both filters exist because of bugs that silently destroy progression: without the day scope the heavy day reads the volume day's sets, finds no probe, and restarts from scratch; without the deload filter, the session after a deload treats the deliberately light deload load as the new baseline and sets you back every block. Moving an exercise between days hits the same trap — use `historyAliasDayKey`.
 - **Never snap typed input to the stepper grid.** Doing so turned an entered 6.25 into 7.5, i.e. the app logging a weight that was never lifted. `+`/`−` moves *by* the step from wherever the value is; only float drift is rounded away.

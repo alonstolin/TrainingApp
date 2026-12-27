@@ -3,7 +3,7 @@
 import { el, onTap, append, fmtKg, fmtWeight } from '../dom.js';
 import { lineChart, barChart, smallMultiples } from '../chart.js';
 import * as store from '../../data/store.js';
-import { MAIN_LIFTS, getExercise, MUSCLE_LABELS } from '../../program/exercises.js';
+import { MAIN_LIFTS, getExercise } from '../../program/exercises.js';
 import { CURRENT_PROGRAM } from '../../program/index.js';
 import {
   e1rmSeries, topSetSeries, runSeries, weeklyRunVolume, coreSeries, estimated1rmSeries,
@@ -15,6 +15,7 @@ import { formatDate, formatRelativeDate, trainingDate } from '../../core/dates.j
 import { attendanceLedger, blockShortfall } from '../../core/attendance.js';
 import { projectGoalDate } from '../../core/calendar.js';
 import { longestRecentRunKm } from '../../core/schedule.js';
+import { planProgress } from '../planprogress.js';
 import { navigate } from '../../router.js';
 
 const LIFT_COLOR = {
@@ -115,12 +116,12 @@ function tenKHeadline(state) {
   );
 }
 
-function headlines(state) {
+function headlines(state, { running = true } = {}) {
   return el(
     'section.stack',
     { dataset: { headlines: '' } },
     ...MAIN_LIFTS.map((id) => liftHeadline(state, id)),
-    tenKHeadline(state),
+    running ? tenKHeadline(state) : null,
     el('p.xs.dim', { text: 'A probe logged without RPE counts as taken to failure, so its estimate reads low.' }),
   );
 }
@@ -137,8 +138,7 @@ const READING = {
  * Missed days (still owed, cost no muscle) and skipped sessions (that day's
  * sets are gone) are marked apart so the cause reads before the cost.
  */
-function attendanceSection(state) {
-  const today = trainingDate();
+function attendanceSection(state, today = trainingDate()) {
   // Since v3, exactly as the review report counts it (store.init always writes the marker).
   const ledgerFrom = state.meta.v3StartedAt?.date ?? today;
   const ledger = attendanceLedger(state.sessions, { from: ledgerFrom, to: today, meta: state.meta });
@@ -557,35 +557,67 @@ export default function mountProgress(root) {
   const screen = el('div.screen');
   root.appendChild(screen);
   let tab = 'lifts';
+  let log = null; // a program log's id | 'runs' | 'old'; null = not chosen yet
 
-  const render = () => {
-    const { sessions } = store.getState();
-    screen.textContent = '';
-
-    const tabs = el('div.chips', { style: { marginBottom: '1.25rem' } });
-    for (const [key, label] of [['lifts', 'Lifts'], ['running', 'Running'], ['core', 'Core']]) {
-      const b = el('button.chip', { type: 'button', text: label, 'aria-pressed': String(tab === key) });
-      onTap(b, () => {
-        tab = key;
-        render();
-      });
-      tabs.appendChild(b);
+  const chipRowOf = (options, current, onPick, data) => {
+    const row = el('div.chips', { style: { marginBottom: '1.25rem' }, dataset: data });
+    for (const [key, label] of options) {
+      row.appendChild(onTap(el('button.chip', { type: 'button', text: label, 'aria-pressed': String(current === key) }), () => onPick(key)));
     }
+    return row;
+  };
 
-    const state = store.getState();
-    append(screen, [
-      el('header.page-head', null, el('h1.page-title', { text: 'Progress' })),
-      el('div', { style: { marginBottom: '1.5rem' } }, headlines(state)),
-      el('div', { style: { marginBottom: '1.5rem' } }, attendanceSection(state)),
+  /** The original program: its headlines, attendance and details. */
+  const oldProgram = (state, { running, until }) => {
+    const tabs = [['lifts', 'Lifts'], ...(running ? [['running', 'Running']] : []), ['core', 'Core']];
+    return [
+      el('div', { style: { marginBottom: '1.5rem' } }, headlines(state, { running })),
+      el('div', { style: { marginBottom: '1.5rem' } }, attendanceSection(state, until)),
       el(
         'section',
         { dataset: { details: '' } },
         el('div.section-label', { text: 'Details', style: { marginBottom: '0.75rem' } }),
-        tabs,
-        tab === 'lifts' ? liftsTab(sessions) : tab === 'running' ? runningTab(sessions) : coreTab(sessions),
+        chipRowOf(tabs, tab, (key) => {
+          tab = key;
+          render();
+        }),
+        tab === 'lifts' ? liftsTab(state.sessions) : tab === 'running' ? runningTab(state.sessions) : coreTab(state.sessions),
+      ),
+    ];
+  };
+
+  const render = () => {
+    const state = store.baseState();
+    const logs = state.meta.programLogs ?? [];
+    screen.textContent = '';
+    append(screen, [el('header.page-head', null, el('h1.page-title', { text: 'Progress' }))]);
+
+    if (!logs.length) {
+      append(screen, oldProgram(state, { running: true }));
+      return;
+    }
+
+    // Separate logs: one program, the running, or the old program at a time.
+    if (log == null || (log !== 'runs' && log !== 'old' && !logs.some((l) => l.id === log))) log = state.meta.activeLogId ?? logs.at(-1).id;
+    append(screen, [
+      chipRowOf(
+        [...[...logs].reverse().map((l) => [l.id, store.logName(l.id)]), ['runs', 'Running'], ['old', store.logName(null)]],
+        log,
+        (key) => {
+          log = key;
+          if (tab === 'running') tab = 'lifts';
+          render();
+        },
+        { logFilter: '' },
       ),
     ]);
-    void MUSCLE_LABELS;
+    if (log === 'runs') append(screen, [el('div.stack-lg', null, tenKHeadline(state), runningTab(state.sessions))]);
+    else if (log === 'old') {
+      // Its weeks stop counting the day the first structured program began, or
+      // every week since would read as missed.
+      const until = logs.map((l) => l.startedAt).sort()[0];
+      append(screen, oldProgram(state, { running: false, until }));
+    } else append(screen, [planProgress(store.programLog(log))]);
   };
 
   render();

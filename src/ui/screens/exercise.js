@@ -3,34 +3,52 @@
 import { el, onTap, append, fmtSets, fmtWeight } from '../dom.js';
 import { lineChart } from '../chart.js';
 import * as store from '../../data/store.js';
-import { getExercise, EXERCISES } from '../../program/exercises.js';
+import { getExercise, allExercises, packExercises } from '../../program/exercises.js';
 import { stepper } from '../stepper.js';
 import { toast } from '../toast.js';
 import { e1rmSeries, topSetSeries, personalBests } from '../../core/stats.js';
+import { exerciseScopes, scopeSessions } from '../../core/plans.js';
 import { formatDate, formatRelativeDate } from '../../core/dates.js';
 import { navigate } from '../../router.js';
+
+/** Which log, line and machine (or gym) a series is; only what tells them apart. */
+function scopeLabel(x, all = []) {
+  if (x.logId == null) return [all.some((y) => y.logId != null) ? store.logName(null) : null, x.gymId != null ? store.gymName(x.gymId) : null].filter(Boolean).join(' · ');
+  const workout = store.programOf(store.programLog(x.logId))?.workouts.find((w) => w.slots.some((s) => s.key === x.slotKey));
+  const slot = workout?.slots.find((s) => s.key === x.slotKey);
+  return [
+    store.logName(x.logId),
+    workout ? `${workout.name}${slot.repMax ? ` ${slot.repMin === slot.repMax ? slot.repMin : `${slot.repMin}–${slot.repMax}`} reps` : ''}` : 'added',
+    x.untagged ? ['no machine set', x.gymId != null ? store.gymName(x.gymId) : null].filter(Boolean).join(', ') : store.machineName(x.machineId),
+  ].filter(Boolean).join(' · ');
+}
 
 export default function mountExercise(root, params) {
   const screen = el('div.screen');
   root.appendChild(screen);
-  let gymFilter = null; // gymId, for stack/machine exercises trained in more than one gym
+  // Which series is shown: a program line on one machine, or one gym's history.
+  // Opened from Progress it starts on that line.
+  const query = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+  let picked = null;
 
   const render = () => {
     const state = store.getState();
     const ex = getExercise(params.id);
 
-    // A cable stack's 40 is not another gym's 40, so a gym-specific exercise
-    // is charted per gym — one series, never two gyms on one line.
-    const allRows = state.index.get(ex.id) ?? [];
-    const gymIds = ex.gymSpecific ? [...new Set(allRows.map((r) => r.gymId).filter((g) => g != null))] : [];
-    if (gymIds.length > 1 && (gymFilter == null || !gymIds.includes(gymFilter))) {
-      gymFilter = gymIds.includes(state.meta.lastGymId) ? state.meta.lastGymId : gymIds[0];
-    }
-    const sessions = gymIds.length > 1 ? state.sessions.filter((x) => x.gymId === gymFilter) : state.sessions;
+    // A cable stack's 40 is not another gym's 40, and a program's line is its
+    // own rep range, so each gets its own series: never two on one line.
+    const scopes = exerciseScopes(state.index.get(ex.id) ?? [], ex);
+    const scope =
+      scopes.find((x) => x.key === picked) ??
+      scopes.find((x) => query.has('log') && x.logId === query.get('log') && x.slotKey === query.get('slot')) ??
+      (scopes[0]?.logId == null ? scopes.find((x) => x.gymId != null && x.gymId === state.meta.lastGymId) : null) ??
+      scopes[0] ??
+      { rows: [] };
+    const sessions = scopeSessions(state.sessions, ex.id, scope);
     const e1 = e1rmSeries(sessions, ex.id);
     const top = topSetSeries(sessions, ex.id);
     const pb = personalBests(sessions, ex.id);
-    const history = (gymIds.length > 1 ? allRows.filter((r) => r.gymId === gymFilter) : allRows).slice(0, 25);
+    const history = scope.rows.slice(0, 25);
 
     screen.textContent = '';
 
@@ -49,7 +67,7 @@ export default function mountExercise(root, params) {
     // every suggested load, so a machine that moves in 6.25kg steps stops being
     // handed targets that do not exist on it.
     if (ex.metric === 'weight_reps' && !ex.retired) {
-      const base = EXERCISES[ex.id]?.increment ?? 2.5;
+      const base = (allExercises()[ex.id] ?? packExercises()[ex.id])?.increment ?? 2.5;
       const custom = store.getState().meta.increments?.[ex.id] ?? null;
       const control = stepper({
         value: custom ?? base,
@@ -86,17 +104,19 @@ export default function mountExercise(root, params) {
       ]);
     }
 
-    if (gymIds.length > 1) {
+    if (scopes.length > 1) {
       const chips = el('div.chips', { style: { marginBottom: '1.25rem' }, dataset: { gymFilter: '' } });
-      for (const id of gymIds) {
-        const b = el('button.chip', { type: 'button', text: store.gymName(id), 'aria-pressed': String(id === gymFilter) });
+      for (const x of scopes) {
+        const b = el('button.chip', { type: 'button', text: scopeLabel(x, scopes), 'aria-pressed': String(x === scope) });
         onTap(b, () => {
-          gymFilter = id;
+          picked = x.key;
           render();
         });
         chips.appendChild(b);
       }
       append(screen, [chips]);
+    } else if (scope.logId != null) {
+      append(screen, [el('p.small.muted', { style: { marginBottom: '1.25rem' }, text: scopeLabel(scope) })]);
     }
 
     if (!history.length) {
@@ -152,7 +172,7 @@ export default function mountExercise(root, params) {
           el(
             'button.listitem',
             { type: 'button' },
-            el('span.grow', null, el('div.listitem-title.num', { text: fmtSets(h.sets, { max: 8 }) }), el('div.listitem-sub', { text: formatRelativeDate(h.date) + (h.station ? ` · ${h.station}` : '') })),
+            el('span.grow', null, el('div.listitem-title.num', { text: fmtSets(h.sets, { max: 8, rir: h.logId != null }) }), el('div.listitem-sub', { text: formatRelativeDate(h.date) + (h.station ? ` · ${h.station}` : '') })),
             el('span.xs.dim', { text: formatDate(h.date) }),
           ),
           () => navigate(`/session/${h.sessionId}`),

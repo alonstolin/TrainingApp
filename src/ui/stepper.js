@@ -220,6 +220,15 @@ export function rpeRow({ value, target, onChange }) {
   return chipRow({ value, options, onChange });
 }
 
+/**
+ * Reps in reserve, 0 → 4, for the programs that are written in it. The value
+ * handed on is still an RPE, so every reader of sets has one effort scale.
+ */
+export function rirRow({ value, target, onChange }) {
+  const options = [0, 1, 2, 3, 4].map((rir) => ({ value: 10 - rir, label: String(rir), highlight: target === 10 - rir }));
+  return chipRow({ value, options, onChange });
+}
+
 /** Quick rep picks around the prescribed target. */
 export function repRow({ value, target, min = 1, max = 30, onChange }) {
   const centre = target ?? 8;

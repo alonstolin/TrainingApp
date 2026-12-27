@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 import { fixDay, startLift } from './_helpers.js';
 
 /**
@@ -108,14 +108,14 @@ test('a station tag scopes history within a gym; a swap can be made standing for
     }, name);
 
   await discard();
-  await page.goto('./');
+  await boot(page); // waits for the store: picking a gym before it loads finds none
   await pick('Downtown');
   await startPush(page);
   await expect(page.locator('.exnav button', { hasText: 'DB Lateral' })).toBeVisible();
   await expect(page.locator('.exnav button', { hasText: 'Cable Lateral' })).toHaveCount(0);
 
   await discard();
-  await page.goto('./');
+  await boot(page); // waits for the store: picking a gym before it loads finds none
   await pick('Home Gym');
   await startPush(page);
   await expect(page.locator('.exnav button', { hasText: 'Cable Lateral' })).toBeVisible();

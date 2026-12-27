@@ -134,14 +134,18 @@ export const fmtWeight = (v) =>
 
 export const fmtKg = (v) => (v == null ? '—' : `${fmtWeight(v)}kg`);
 
-/** Render a set list compactly: "82.5×5 @8 · 70×6, 70×6". */
-export function fmtSets(sets, { max = 5 } = {}) {
+/**
+ * Render a set list compactly: "82.5×5 @8 · 70×6, 70×6". With `rir`, effort
+ * reads as reps in reserve, the way the structured programs write it.
+ */
+export function fmtSets(sets, { max = 5, rir = false } = {}) {
   const done = (sets ?? []).filter((s) => s.done);
   if (!done.length) return '—';
   const parts = done.slice(0, max).map((s) => {
     if (s.seconds != null) return s.weightKg ? `${fmtWeight(s.weightKg)}×${s.seconds}s` : `${s.seconds}s`;
     const w = s.weightKg != null && s.weightKg !== 0 ? fmtWeight(s.weightKg) : null;
     const core = w ? `${w}×${s.reps ?? '?'}` : `${s.reps ?? '?'} reps`;
+    if (rir) return `${core}${s.rpe ? ` (RIR ${10 - s.rpe})` : ''}${s.technique ? ' +' : ''}`;
     return s.rpe ? `${core} @${s.rpe}` : core;
   });
   if (done.length > max) parts.push(`+${done.length - max}`);

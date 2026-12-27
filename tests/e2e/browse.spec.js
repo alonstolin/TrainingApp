@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 import { startLift } from './_helpers.js';
 
 /** Browsing and editing past work — the read/repair paths, not the logging path. */

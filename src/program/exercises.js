@@ -563,6 +563,20 @@ export function slugify(name) {
     .slice(0, 40) || 'exercise';
 }
 
+/** Exercises that came with the imported programs file (core/plans.js). */
+let PACK = {};
+
+export function setPackExercises(map) {
+  PACK = Object.fromEntries(
+    Object.entries(map ?? {}).map(([id, o]) => [
+      id,
+      { ...def(id, o.name, { equipment: 'machine', ...o }), legacyId: o.legacyId ?? null, video: o.video ?? null, pack: true },
+    ]),
+  );
+}
+
+export const packExercises = () => ({ ...PACK });
+
 export function setCustomExercises(map) {
   CUSTOM = map && typeof map === 'object' ? { ...map } : {};
 }
@@ -587,7 +601,7 @@ export function getIncrementOverrides() {
 /** Safe lookup — returns a placeholder rather than throwing, so old logs always render. */
 export function getExercise(id) {
   const override = INCREMENT_OVERRIDES[id];
-  const base = EXERCISES[id] ?? CUSTOM[id];
+  const base = EXERCISES[id] ?? CUSTOM[id] ?? PACK[id];
   if (base) return override ? { ...base, increment: override } : base;
   return (
     EXERCISES[id] ?? {
@@ -621,6 +635,7 @@ export const MUSCLE_LABELS = {
   'front-delts': 'Front delts',
   triceps: 'Triceps',
   biceps: 'Biceps',
+  forearms: 'Forearms',
   chest: 'Chest',
   back: 'Back',
   glutes: 'Glutes',

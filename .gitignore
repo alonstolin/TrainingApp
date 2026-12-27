@@ -4,6 +4,9 @@ test-results/
 playwright-report/
 *.log
 shots/
+# The programs are bought material: neither the PDFs nor the converted file
+training programs/
+*programs.json
 # Training data never enters the public repo
 coach/data/
 coach/reports/

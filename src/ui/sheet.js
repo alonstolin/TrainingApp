@@ -149,9 +149,16 @@ function attachDragToDismiss({ sheet, backdrop, handle, dismiss }) {
     true, // capture, so it beats the button handlers underneath
   );
 
-  /** Sheets that fit can be grabbed anywhere; measured after layout. */
+  /**
+   * Sheets that fit can be grabbed anywhere. Measured after layout, and again
+   * whenever the content grows: a photo added later must not leave the buttons
+   * below the edge of a sheet that no longer scrolls.
+   */
   return () => {
-    if (sheet.scrollHeight <= sheet.clientHeight + 1) sheet.classList.add('sheet--static');
+    const measure = () => sheet.classList.toggle('sheet--static', sheet.scrollHeight <= sheet.clientHeight + 1);
+    const watcher = new ResizeObserver(measure);
+    for (const part of sheet.children) watcher.observe(part);
+    measure();
   };
 }
 
