@@ -63,7 +63,8 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
       {
         label: 'Save',
         variant: 'primary',
-        onSelect: () => {
+        onSelect: async () => {
+          await picker.ready();
           const saved = store.saveMachine({
             id: machine?.id,
             name: field.value.trim() || name || 'Machine',
@@ -72,6 +73,8 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
             photo,
           });
           onSaved?.(saved);
+          await store.flush();
+          if (store.machineUnsaved(saved.id)) toast('The phone could not save this machine. It may be out of space.', { kind: 'bad', duration: 6000 });
         },
       },
       { label: 'Cancel', variant: 'ghost' },

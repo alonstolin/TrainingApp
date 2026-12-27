@@ -258,7 +258,7 @@ test('a phone that lost the programs file is asked for it again', async ({ page 
   await page.evaluate(async () => {
     const db = await import('/TrainingApp/src/data/db.js');
     await (await import('/TrainingApp/src/data/store.js')).flush();
-    await db.replaceAll(db.STORES.packs, []);
+    await db.clear(db.STORES.packs);
   });
   await page.reload();
   await expect(page.locator('.banner', { hasText: 'programs file is missing' })).toBeVisible();
@@ -406,4 +406,95 @@ test('Progress: a line opens its own chart, and each machine is its own series',
   await expect(page.locator('.listgroup .listitem')).toHaveCount(1);
   await page.locator('.listgroup .listitem').first().click();
   await expect(page.locator('h1')).toContainText('Alpha Upper');
+});
+
+test('naming the machine after the first set keeps that set and drops the other machine’s numbers', async ({ page }) => {
+  await start(page);
+  await page.locator('[data-start-workout]').click();
+  const got = await read(page, (s) => {
+    const a = s.saveMachine({ name: 'A', exerciseIds: ['tp:row-machine'] });
+    const b = s.saveMachine({ name: 'B', exerciseIds: ['tp:row-machine'] });
+    const first = s.activeSession();
+    s.setEntryMachine(first.id, 'e0', a.id);
+    for (const id of ['s0', 's1']) s.logSet(first.id, 'e0', id, { weightKg: 60, reps: 7, rpe: 8 });
+    s.completeSession(first.id);
+    const { id } = s.startSession(s.resolveWorkout(2, 'upper'));
+    const line = () => s.getSession(id).entries[0];
+    const before = line().sets.map((x) => x.weightKg);
+    s.logSet(id, 'e0', 's0', { weightKg: 40, reps: 8, rpe: 8 });
+    s.setEntryMachine(id, 'e0', b.id);
+    return { before, after: line().sets.map((x) => x.weightKg), last: s.getSession(id).prescriptionSnapshot.entries[0].lastTime };
+  });
+  expect(got).toEqual({ before: [60, 60], after: [40, 40], last: null });
+});
+
+test('Save waits for a photo that is still being made smaller', async ({ page }) => {
+  await page.addInitScript(() => {
+    const load = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      ...load,
+      set(v) {
+        if (String(v).startsWith('blob:')) setTimeout(() => load.set.call(this, v), 600);
+        else load.set.call(this, v);
+      },
+    });
+  });
+  await start(page);
+  await page.locator('[data-start-workout]').click();
+  await page.locator('[data-machine-photo]').click();
+  await pick(page, '+ Add a machine');
+  await page.locator('[data-machine-name]').fill('Quick one');
+  await page.locator('[data-photo-input]').setInputFiles({ name: 'm.png', mimeType: 'image/png', buffer: PNG });
+  await pick(page, 'Save');
+  await expect(page.locator('[data-machine-photo]')).toContainText('Quick one');
+  expect(await read(page, (s) => s.getState().machines[0].photo.slice(0, 15))).toBe('data:image/jpeg');
+});
+
+test('a phone out of space says so, and keeps what it had', async ({ page, allowErrors }) => {
+  allowErrors(/persist failed/);
+  await start(page);
+  await seedLift(page);
+  const full = (store) =>
+    page.evaluate((store) => {
+      const put = (window.__put ??= IDBObjectStore.prototype.put);
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === store) throw new DOMException('full', 'QuotaExceededError');
+        return put.apply(this, args);
+      };
+    }, store);
+
+  await page.locator('[data-start-workout]').click();
+  await full('machines');
+  await addMachine(page, 'Black row', false);
+  await expect(page.locator('.toast').last()).toContainText('could not save this machine');
+  // The workout itself is still saved, and the machine with the next write that works.
+  await full('none');
+  await read(page, async (s) => {
+    s.setMeta({ bodyweightKg: 81 });
+    await s.flush();
+    s.setMeta({ bodyweightKg: 82 });
+    await s.flush();
+  });
+  await page.reload();
+  await expect(page.locator('.screen--session')).toBeVisible();
+  expect(await read(page, (s) => [s.getState().machines.length, s.getState().meta.bodyweightKg])).toEqual([1, 82]);
+  await read(page, (s) => s.abandonSession(s.activeSession().id));
+
+  await page.goto('./#/programs');
+  await full('packs');
+  await page.locator('[data-pack-input]').setInputFiles(packFile());
+  await expect(page.locator('.sheet')).toContainText('could not read or save it');
+  await pick(page, 'OK');
+
+  const text = await page.evaluate(async () => (await import('/TrainingApp/src/data/backup.js')).payloadText());
+  const empty = JSON.stringify({ ...JSON.parse(text), sessions: [] });
+  await page.goto('./#/settings');
+  await tap(page, 'Restore from backup');
+  await page.locator('.sheet textarea').fill(empty);
+  await pick(page, 'Use pasted text');
+  await pick(page, 'Replace everything');
+  await expect(page.locator('.sheet')).toContainText('Nothing was changed');
+  await page.reload();
+  await expect(page.locator('.page-title')).toBeVisible();
+  expect(await read(page, (s) => s.getState().sessions.length)).toBe(1);
 });

@@ -856,8 +856,8 @@ export function resolveWorkout(week, workoutKey, log = activeLog(state.meta)) {
 
 const untouched = (entry) => !entry.sets.some((x) => x.done);
 
-/** Re-resolve one line of an open workout: a swap, or a different machine. */
-function reresolveSlot(s, idx, over) {
+/** One line of an open workout as it would be served now, or null when its program is gone. */
+function resolveLine(s, idx, over) {
   const entry = s.entries[idx];
   const snapEntry = s.prescriptionSnapshot.entries[idx];
   const log = programLog(s.programRef.logId);
@@ -865,9 +865,17 @@ function reresolveSlot(s, idx, over) {
   const slot =
     program?.workouts.find((w) => w.key === s.programRef.workoutKey)?.slots.find((x) => x.key === entry.slotKey) ??
     snapEntry.addedSlot;
-  if (!slot) return;
+  if (!slot) return null;
   const resolved = resolveSlot(program, slot, { ...planCtx(log, s.gymId), week: s.programRef.week, order: idx }, over);
   if (snapEntry.addedSlot) Object.assign(resolved, { added: true, addedSlot: slot });
+  return resolved;
+}
+
+/** Re-resolve one line of an open workout: a swap, or a different machine. */
+function reresolveSlot(s, idx, over) {
+  const entry = s.entries[idx];
+  const resolved = resolveLine(s, idx, over);
+  if (!resolved) return;
   s.prescriptionSnapshot.entries[idx] = resolved;
   s.entries[idx] = { ...entryFromPlanned(resolved, entry.entryId, idx), ...(entry.added ? { added: true } : {}) };
 }
@@ -891,8 +899,9 @@ export function swapPlanExercise(sessionId, entryId, exerciseId, { standing = fa
 
 /**
  * Say which machine a line is done on. Before the first set it re-reads that
- * machine's own numbers. Afterwards it only corrects the label: the sets were
- * lifted, and what they were lifted on is the thing being fixed.
+ * machine's own numbers. Afterwards the sets done keep theirs, since only what
+ * they were lifted on is being corrected, but nothing of the other machine may
+ * stay in the sets still to do.
  */
 export function setEntryMachine(sessionId, entryId, machineId) {
   const m = machineById(machineId);
@@ -904,9 +913,17 @@ export function setEntryMachine(sessionId, entryId, machineId) {
   updateSession(sessionId, (x) => {
     if (x.status === 'in_progress' && untouched(x.entries[idx])) reresolveSlot(x, idx, { exerciseId, machineId: machineId ?? null });
     else {
-      x.entries[idx].machineId = machineId ?? null;
+      const entry = x.entries[idx];
+      const changed = (entry.machineId ?? null) !== (machineId ?? null);
+      entry.machineId = machineId ?? null;
       const snapEntry = x.prescriptionSnapshot?.entries?.[idx];
       if (snapEntry) snapEntry.machineId = machineId ?? null;
+      const now = changed && x.status === 'in_progress' ? resolveLine(x, idx, { exerciseId, machineId: machineId ?? null }) : null;
+      if (now) {
+        Object.assign(snapEntry, { lastTime: now.lastTime, hint: now.hint, suggestion: now.suggestion });
+        const lifted = entry.sets.findLast((set) => set.done).weightKg;
+        for (const set of entry.sets) if (!set.done) set.weightKg = lifted;
+      }
     }
   }, { immediate: true });
 }
@@ -946,6 +963,9 @@ function addPlanEntry(s, exerciseId) {
 // Machines
 // ---------------------------------------------------------------------------
 
+/** True while the last change to a machine has not reached the phone's storage. */
+export const machineUnsaved = (id) => dirtyMachines.has(id);
+
 export const machineById = (id) => (id == null ? null : (state.machines.find((m) => m.id === id) ?? null));
 /** A removed machine keeps its history; only the name and photo are gone. */
 export const machineName = (id) => (id == null ? null : (machineById(id)?.name ?? 'Removed machine'));
@@ -976,24 +996,20 @@ export function deleteMachine(id) {
 // ---------------------------------------------------------------------------
 
 export async function replaceAllData(meta, sessions, { routes = null, machines = null, pack = null } = {}) {
-  state.meta = { ...DEFAULT_META, ...meta, schemaVersion: SCHEMA_VERSION };
-  state.sessions = [...sessions].sort((a, b) =>
-    a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startedAt ?? 0) - (b.startedAt ?? 0),
-  );
-  await db.replaceAll(db.STORES.sessions, state.sessions);
-  await db.put(db.STORES.meta, { key: 'meta', value: state.meta });
-  if (routes) {
-    state.routes = [...routes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-    await db.replaceAll(db.STORES.routes, state.routes);
-  }
-  if (machines) {
-    state.machines = [...machines];
-    await db.replaceAll(db.STORES.machines, state.machines);
-  }
-  if (pack) {
-    state.pack = pack;
-    await db.put(db.STORES.packs, { id: PACK_ID, pack });
-  }
+  const next = {
+    meta: { ...DEFAULT_META, ...meta, schemaVersion: SCHEMA_VERSION },
+    sessions: [...sessions].sort((a, b) =>
+      a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startedAt ?? 0) - (b.startedAt ?? 0),
+    ),
+    ...(routes ? { routes: [...routes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) } : {}),
+    ...(machines ? { machines: [...machines] } : {}),
+  };
+  await db.replaceStores({
+    ...next,
+    meta: [{ key: 'meta', value: next.meta }],
+    ...(pack ? { packs: [{ id: PACK_ID, pack }] } : {}),
+  });
+  Object.assign(state, next, pack ? { pack } : {});
   // The registries feed the pure layer; without this an imported custom
   // exercise or step size only takes effect after a relaunch.
   setIncrementOverrides(state.meta.increments);

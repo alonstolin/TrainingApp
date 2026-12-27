@@ -82,7 +82,13 @@ function tx(db, storeNames, mode, fn) {
     t.oncomplete = () => resolve(result);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error ?? new Error('Transaction aborted'));
-    result = fn(t);
+    try {
+      result = fn(t);
+    } catch (e) {
+      // Otherwise what was written before the error would still be kept.
+      t.abort();
+      reject(e);
+    }
   });
 }
 
@@ -127,13 +133,20 @@ export async function get(storeName, key) {
   return wrap(t.objectStore(storeName).get(key));
 }
 
-/** Replace an entire store's contents atomically — used by "replace" imports. */
-export async function replaceAll(storeName, values) {
+/**
+ * Replace the contents of several stores, all or nothing: an import that runs
+ * out of room half way must leave the phone as it was.
+ *
+ * @param byStore { storeName: values }
+ */
+export async function replaceStores(byStore) {
   const db = await openDb();
-  return tx(db, [storeName], 'readwrite', (t) => {
-    const store = t.objectStore(storeName);
-    store.clear();
-    for (const v of values) store.put(v);
+  return tx(db, Object.keys(byStore), 'readwrite', (t) => {
+    for (const [name, values] of Object.entries(byStore)) {
+      const store = t.objectStore(name);
+      store.clear();
+      for (const v of values) store.put(v);
+    }
   });
 }
 

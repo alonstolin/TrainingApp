@@ -250,7 +250,7 @@ export function renderPlanToday(screen, rerender) {
   if (optionalRuns.length) {
     append(blocks, [
       el('div.stack', null,
-        el('div.section-label', { text: 'Optional' }),
+        el('div.section-label', { text: today.restByDefault ? 'Optional · rest by default' : 'Optional' }),
         ...optionalRuns.map((c) =>
           onTap(el('button.btn.btn--block', { type: 'button', text: `Start ${c.session.name} · ${c.session.label}` }), () => begin(c.session)),
         ),

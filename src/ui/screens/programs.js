@@ -83,7 +83,12 @@ export default function mountPrograms(root) {
     const f = file.files?.[0];
     file.value = '';
     if (!f) return;
-    const r = await store.importPack(await readFile(f));
+    let r;
+    try {
+      r = await store.importPack(await readFile(f));
+    } catch {
+      r = { ok: false, errors: ['The phone could not read or save it. Check that the file is downloaded and that there is free space.'] };
+    }
     if (r.ok) toast(`${r.pack.programs.length} programs loaded`, { kind: 'good' });
     else openSheet({ title: 'Could not load that file', subtitle: r.errors.join(' '), actions: [{ label: 'OK', variant: 'ghost' }] });
   });

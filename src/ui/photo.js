@@ -40,15 +40,19 @@ function shrink(file) {
  */
 export function photoPicker({ onPhoto, onError }) {
   const input = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' }, dataset: { photoInput: '' } });
-  input.addEventListener('change', async () => {
-    const f = input.files?.[0];
-    input.value = '';
-    if (!f) return;
+  // Shrinking takes a moment on a phone. `ready` lets Save wait for it.
+  let working = Promise.resolve();
+  const take = async (f) => {
     try {
       onPhoto(await shrink(f));
     } catch (e) {
       onError?.(e);
     }
+  };
+  input.addEventListener('change', () => {
+    const f = input.files?.[0];
+    input.value = '';
+    if (f) working = take(f);
   });
-  return { input, open: () => input.click() };
+  return { input, open: () => input.click(), ready: () => working };
 }
