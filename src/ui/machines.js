@@ -51,8 +51,9 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
       paint();
     },
     onError: (e) => toast(e.message, { kind: 'bad' }),
-    // Saving before the photo is ready would lose it.
+    // Saving, or picking another, before the photo is ready would lose one.
     onBusy: (busy) => {
+      button.disabled = busy;
       const save = button.closest('.sheet')?.querySelector('.btn--primary');
       if (save) save.disabled = busy;
     },
