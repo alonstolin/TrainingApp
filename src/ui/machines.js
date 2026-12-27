@@ -51,6 +51,11 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
       paint();
     },
     onError: (e) => toast(e.message, { kind: 'bad' }),
+    // Saving before the photo is ready would lose it.
+    onBusy: (busy) => {
+      const save = button.closest('.sheet')?.querySelector('.btn--primary');
+      if (save) save.disabled = busy;
+    },
   });
   const button = onTap(el('button.btn.btn--block', { type: 'button', dataset: { addPhoto: '' } }), picker.open);
   paint();
@@ -72,11 +77,6 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
             photo,
           });
           onSaved?.(saved);
-          // A photo still being made smaller follows; the workout doesn't wait for it.
-          const sent = photo;
-          await picker.ready();
-          const kept = store.machineById(saved.id);
-          if (kept && photo !== sent) store.saveMachine({ ...kept, photo });
           await store.flush();
           if (store.machineUnsaved(saved.id)) toast('The phone could not save this machine. It may be out of space.', { kind: 'bad', duration: 6000 });
         },

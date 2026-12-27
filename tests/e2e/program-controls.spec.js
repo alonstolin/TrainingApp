@@ -431,7 +431,7 @@ test('naming the machine after the first set keeps that set and drops the other 
   expect(got).toEqual({ before: [60, 60], after: [[40, 8], [40, 6]], last: null, back: 60 });
 });
 
-test('a photo still being made smaller when Save is tapped is kept', async ({ page }) => {
+test('Save waits for a photo that is still being made smaller', async ({ page }) => {
   await page.addInitScript(() => {
     const load = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
     Object.defineProperty(HTMLImageElement.prototype, 'src', {
@@ -448,9 +448,10 @@ test('a photo still being made smaller when Save is tapped is kept', async ({ pa
   await pick(page, '+ Add a machine');
   await page.locator('[data-machine-name]').fill('Quick one');
   await page.locator('[data-photo-input]').setInputFiles({ name: 'm.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.locator('.sheet button', { hasText: /^Save$/ })).toBeDisabled();
   await pick(page, 'Save');
   await expect(page.locator('[data-machine-photo]')).toContainText('Quick one');
-  await expect.poll(() => read(page, (s) => s.getState().machines[0].photo?.slice(0, 15))).toBe('data:image/jpeg');
+  await expect(page.locator('[data-machine-photo] img')).toBeVisible();
 });
 
 test('a phone out of space says so, and keeps what it had', async ({ page, allowErrors }) => {

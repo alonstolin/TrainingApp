@@ -1009,24 +1009,14 @@ export async function replaceAllData(meta, sessions, { routes = null, machines =
     ...(routes ? { routes: [...routes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) } : {}),
     ...(machines ? { machines: [...machines] } : {}),
   };
-  // The state changes at once and the write waits its turn, so a tap made while
-  // it runs lands on the imported data and is saved after it.
-  const before = { ...state };
+  // Nothing older may still be on its way to the database when the import lands.
+  await flush();
+  await db.replaceStores({
+    ...next,
+    meta: [{ key: 'meta', value: next.meta }],
+    ...(pack ? { packs: [{ id: PACK_ID, pack }] } : {}),
+  });
   Object.assign(state, next, pack ? { pack } : {});
-  const write = writeChain.then(() =>
-    db.replaceStores({
-      ...next,
-      meta: [{ key: 'meta', value: next.meta }],
-      ...(pack ? { packs: [{ id: PACK_ID, pack }] } : {}),
-    }),
-  );
-  writeChain = write.catch(() => {});
-  try {
-    await write;
-  } catch (e) {
-    Object.assign(state, before);
-    throw e;
-  }
   // The registries feed the pure layer; without this an imported custom
   // exercise or step size only takes effect after a relaunch.
   setIncrementOverrides(state.meta.increments);
