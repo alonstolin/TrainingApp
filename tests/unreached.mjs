@@ -36,7 +36,6 @@ export const UNREACHED = [
   { file: 'src/core/schedule.js', line: 'required.sort((a, b) => rank(a)', why: 'As above.' },
   { file: 'src/ui/screens/today.js', line: "display: 'block', width: '100%', textAlign: 'left'", why: 'As above: the "Also today" cards.' },
   { file: 'src/ui/todayparts.js', line: '...s.entries.map((e) =>', why: 'A core-only card; core is optional in the template and optional sessions are list rows.' },
-  { file: 'src/core/plans.js', line: 'const best = (row) =>', why: 'Its last fallback, for a history row with no finished set, which the index never holds.' },
 
   { file: 'src/data/backup.js', line: 'r.onerror = () => reject(', why: failure },
   { file: 'src/data/db.js', line: 'req.onerror = () => reject(', why: failure },

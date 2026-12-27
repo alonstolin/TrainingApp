@@ -84,6 +84,97 @@ test('a newer programs file keeps the logs; one without a program already starte
   without.programs = without.programs.filter((p) => p.id !== 'alpha');
   await input.setInputFiles({ ...file, buffer: Buffer.from(JSON.stringify(without)) });
   await expect(page.locator('.sheet')).toContainText('does not contain a program you have already logged');
+  await pick(page, 'OK');
+
+  // Nor one that renamed a workout already done, or while a workout is open.
+  await settle(page, 1);
+  const renamed = JSON.parse(buffer.toString());
+  renamed.programs[0].workouts[0].key = 'renamed';
+  await input.setInputFiles({ ...file, buffer: Buffer.from(JSON.stringify(renamed)) });
+  await expect(page.locator('.sheet')).toContainText('changes workouts you have already logged');
+  await pick(page, 'OK');
+  await page.goto('./#/');
+  await page.locator('[data-start-workout]').click();
+  await page.goto('./#/programs');
+  await tap(page, 'Load a newer programs file');
+  await expect(page.locator('.toast').last()).toContainText('Finish or discard the open session first');
+});
+
+test('a machine and a swap from before the first gym are still there after it', async ({ page }) => {
+  await start(page);
+  await page.locator('[data-start-workout]').click();
+  await addMachine(page, 'Black row');
+  const id = await read(page, async (s) => {
+    const open = s.activeSession();
+    s.logSet(open.id, 'e0', 's0', { weightKg: 60, reps: 8, rpe: 8 });
+    s.swapPlanExercise(open.id, 'e1', 'tp:pressdown', { standing: true });
+    s.completeSession(open.id);
+    const gym = s.addGym('North');
+    const w = s.resolveWorkout(2, 'upper');
+    return { swapped: w.entries[1].exerciseId, session: s.startSession(w, { gymId: gym.id }).id };
+  });
+  expect(id.swapped).toBe('tp:pressdown');
+  await page.goto(`./#/session/${id.session}`);
+  await page.locator('[data-machine-photo]').click();
+  await page.locator('[data-pick-machine]', { hasText: 'Black row' }).click();
+  await expect(page.locator('[data-machine-photo]')).toContainText('Black row');
+  await expect(page.locator('.stepper-value').first()).toContainText('60');
+});
+
+test('an added set starts without the finisher, and one exercise added twice is two lines', async ({ page }) => {
+  await start(page);
+  await page.locator('[data-start-workout]').click();
+  const got = await read(page, (s) => {
+    const { id } = s.activeSession();
+    s.logSet(id, 'e0', 's0', { weightKg: 60, reps: 8, rpe: 8, technique: true });
+    s.logSet(id, 'e0', 's1', { weightKg: 60, reps: 8, rpe: 8, technique: true });
+    s.addSet(id, 'e0');
+    s.addEntry(id, 'tp:curl');
+    s.addEntry(id, 'tp:curl');
+    const { entries } = s.getSession(id);
+    return { finisher: 'technique' in entries[0].sets[2], lines: entries.slice(-2).map((e) => e.slotKey) };
+  });
+  expect(got).toEqual({ finisher: false, lines: ['added:tp:curl', 'added:tp:curl:2'] });
+});
+
+test('removing a program started by mistake goes back to the one before it', async ({ page }) => {
+  await start(page);
+  await settle(page, 1);
+  await page.goto('./#/programs');
+  await startProgram(page, 'beta');
+  await page.locator('button[data-programs]').click();
+  await page.locator('[data-program="beta"] button', { hasText: 'Remove this empty log' }).click();
+  await expect(page.locator('[data-program="alpha"]')).toContainText('FOLLOWING');
+});
+
+test('a workout with a bodyweight lift asks for bodyweight first', async ({ page }) => {
+  await fixDay(page, MONDAY);
+  await loadPack(page);
+  await read(page, async (s) => {
+    const pack = structuredClone(s.getState().pack);
+    pack.exercises['tp:curl'].loadModel = 'bodyweight_plus';
+    await s.importPack(pack);
+    s.logBodyweight(80);
+  });
+  await startProgram(page, 'alpha');
+  await page.locator('[data-start-workout]').click();
+  await expect(page.locator('.sheet')).toContainText('Bodyweight today?');
+  await page.locator('.sheet button[aria-label^="increase"]').click();
+  await pick(page, 'Use this weight');
+  await expect(page.locator('.screen--session')).toBeVisible();
+  expect(await read(page, (s) => s.activeSession().bodyweightKg)).toBe(80.5);
+});
+
+test('a sheet scrolls once a photo makes it taller than the phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 560 });
+  await start(page);
+  await page.locator('[data-start-workout]').click();
+  await page.locator('[data-machine-photo]').click();
+  await page.locator('.sheet button', { hasText: 'Add a machine' }).click();
+  await expect(page.locator('.sheet')).toHaveClass(/sheet--static/);
+  await page.locator('[data-photo-input]').setInputFiles({ name: 'm.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.locator('.sheet .machine-photo')).toBeVisible();
+  await expect(page.locator('.sheet')).not.toHaveClass(/sheet--static/);
 });
 
 test('the Calendar shows what a planned program workout holds', async ({ page }) => {
