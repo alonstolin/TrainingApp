@@ -40,7 +40,6 @@ export const UNREACHED = [
   { file: 'src/data/backup.js', line: 'r.onerror = () => reject(', why: failure },
   { file: 'src/data/db.js', line: 'req.onerror = () => reject(', why: failure },
   { file: 'src/data/db.js', line: 'req.onblocked = () => reject(', why: failure },
-  { file: 'src/data/db.js', line: 't.onerror = () => reject(', why: failure },
   { file: 'src/data/db.js', line: 'db.onversionchange = () => db.close()', why: 'Only when a second tab upgrades the database.' },
   { file: 'src/data/store.js', line: '.catch(() => [])', why: failure },
   { file: 'src/data/store.js', line: "persist failed', e)", why: failure },

@@ -64,7 +64,6 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
         label: 'Save',
         variant: 'primary',
         onSelect: async () => {
-          await picker.ready();
           const saved = store.saveMachine({
             id: machine?.id,
             name: field.value.trim() || name || 'Machine',
@@ -73,6 +72,11 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
             photo,
           });
           onSaved?.(saved);
+          // A photo still being made smaller follows; the workout doesn't wait for it.
+          const sent = photo;
+          await picker.ready();
+          const kept = store.machineById(saved.id);
+          if (kept && photo !== sent) store.saveMachine({ ...kept, photo });
           await store.flush();
           if (store.machineUnsaved(saved.id)) toast('The phone could not save this machine. It may be out of space.', { kind: 'bad', duration: 6000 });
         },

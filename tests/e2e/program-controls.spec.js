@@ -423,12 +423,15 @@ test('naming the machine after the first set keeps that set and drops the other 
     const before = line().sets.map((x) => x.weightKg);
     s.logSet(id, 'e0', 's0', { weightKg: 40, reps: 8, rpe: 8 });
     s.setEntryMachine(id, 'e0', b.id);
-    return { before, after: line().sets.map((x) => x.weightKg), last: s.getSession(id).prescriptionSnapshot.entries[0].lastTime };
+    const after = line().sets.map((x) => [x.weightKg, x.targetReps]);
+    const last = s.getSession(id).prescriptionSnapshot.entries[0].lastTime;
+    s.setEntryMachine(id, 'e0', a.id);
+    return { before, after, last, back: line().sets[1].weightKg };
   });
-  expect(got).toEqual({ before: [60, 60], after: [40, 40], last: null });
+  expect(got).toEqual({ before: [60, 60], after: [[40, 8], [40, 6]], last: null, back: 60 });
 });
 
-test('Save waits for a photo that is still being made smaller', async ({ page }) => {
+test('a photo still being made smaller when Save is tapped is kept', async ({ page }) => {
   await page.addInitScript(() => {
     const load = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
     Object.defineProperty(HTMLImageElement.prototype, 'src', {
@@ -447,7 +450,7 @@ test('Save waits for a photo that is still being made smaller', async ({ page })
   await page.locator('[data-photo-input]').setInputFiles({ name: 'm.png', mimeType: 'image/png', buffer: PNG });
   await pick(page, 'Save');
   await expect(page.locator('[data-machine-photo]')).toContainText('Quick one');
-  expect(await read(page, (s) => s.getState().machines[0].photo.slice(0, 15))).toBe('data:image/jpeg');
+  await expect.poll(() => read(page, (s) => s.getState().machines[0].photo?.slice(0, 15))).toBe('data:image/jpeg');
 });
 
 test('a phone out of space says so, and keeps what it had', async ({ page, allowErrors }) => {

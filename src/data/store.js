@@ -921,8 +921,13 @@ export function setEntryMachine(sessionId, entryId, machineId) {
       const now = changed && x.status === 'in_progress' ? resolveLine(x, idx, { exerciseId, machineId: machineId ?? null }) : null;
       if (now) {
         Object.assign(snapEntry, { lastTime: now.lastTime, hint: now.hint, suggestion: now.suggestion });
+        // With no history on this machine, the set just done on it is the guide.
         const lifted = entry.sets.findLast((set) => set.done).weightKg;
-        for (const set of entry.sets) if (!set.done) set.weightKg = lifted;
+        entry.sets.forEach((set, i) => {
+          if (set.done) return;
+          const plan = now.plannedSets[Math.min(i, now.plannedSets.length - 1)];
+          Object.assign(set, { weightKg: now.lastTime ? plan.weightKg : lifted, targetReps: plan.targetReps, targetSeconds: plan.targetSeconds });
+        });
       }
     }
   }, { immediate: true });
@@ -1004,12 +1009,24 @@ export async function replaceAllData(meta, sessions, { routes = null, machines =
     ...(routes ? { routes: [...routes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) } : {}),
     ...(machines ? { machines: [...machines] } : {}),
   };
-  await db.replaceStores({
-    ...next,
-    meta: [{ key: 'meta', value: next.meta }],
-    ...(pack ? { packs: [{ id: PACK_ID, pack }] } : {}),
-  });
+  // The state changes at once and the write waits its turn, so a tap made while
+  // it runs lands on the imported data and is saved after it.
+  const before = { ...state };
   Object.assign(state, next, pack ? { pack } : {});
+  const write = writeChain.then(() =>
+    db.replaceStores({
+      ...next,
+      meta: [{ key: 'meta', value: next.meta }],
+      ...(pack ? { packs: [{ id: PACK_ID, pack }] } : {}),
+    }),
+  );
+  writeChain = write.catch(() => {});
+  try {
+    await write;
+  } catch (e) {
+    Object.assign(state, before);
+    throw e;
+  }
   // The registries feed the pure layer; without this an imported custom
   // exercise or step size only takes effect after a relaunch.
   setIncrementOverrides(state.meta.increments);
