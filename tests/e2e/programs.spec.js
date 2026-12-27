@@ -1,59 +1,12 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_test.js';
 import { fixDay, boot, MONDAY, TUESDAY } from './_helpers.js';
-import { miniPack } from '../fixtures/mini-pack.mjs';
+import { loadPack, startProgram, addGym, addMachine, setWeight, logSet, finish } from './_programs.js';
 
 /**
  * Structured programs end to end, on an invented programs file: load it, pick
  * one, log against a photographed machine, and check that neither another
  * machine, another program nor the old program ever shares a weight or a log.
  */
-
-const packFile = () => ({ name: 'programs.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(miniPack())) });
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-
-const loadPack = async (page) => {
-  await boot(page);
-  await page.locator('[data-programs-banner] button').click();
-  await page.locator('[data-pack-input]').setInputFiles(packFile());
-  await expect(page.locator('[data-program="alpha"]')).toBeVisible();
-};
-
-const startProgram = async (page, id) => {
-  await page.locator(`[data-program="${id}"] button`, { hasText: 'Start this program' }).click();
-  await page.locator('.sheet button', { hasText: 'Start program' }).click();
-  await expect(page.locator('[data-plan-week]')).toBeVisible();
-};
-
-const addGym = async (page, name) => {
-  await page.locator('[data-add-gym]').click();
-  await page.locator('.sheet .numfield').fill(name);
-  await page.locator('.sheet button', { hasText: /^Save$/ }).click();
-  await expect(page.locator('[data-gym-picker] .chip', { hasText: name })).toHaveAttribute('aria-pressed', 'true');
-};
-
-const addMachine = async (page, name, photo = true) => {
-  await page.locator('[data-machine-photo]').click();
-  await page.locator('.sheet button', { hasText: 'Add a machine' }).click();
-  await page.locator('[data-machine-name]').fill(name);
-  if (photo) {
-    await page.locator('[data-photo-input]').setInputFiles({ name: 'm.png', mimeType: 'image/png', buffer: PNG });
-    await expect(page.locator('.sheet .machine-photo')).toBeVisible();
-  }
-  await page.locator('.sheet button', { hasText: /^Save$/ }).click();
-  await expect(page.locator('[data-machine-photo]')).toContainText(name);
-};
-
-const setWeight = async (page, kg) => {
-  await page.locator('.stepper').first().locator('.stepper-value').click();
-  await page.locator('.sheet .numfield').fill(String(kg));
-  await page.locator('.sheet button', { hasText: /^Set$/ }).click();
-};
-const logSet = (page) => page.locator('button', { hasText: /^Log (set|hold)$/ }).click();
-const finish = async (page) => {
-  await page.locator('button', { hasText: /^Finish$/ }).click();
-  await page.locator('.sheet button', { hasText: /^Finish$/ }).click();
-  await expect(page.locator('.screen--session')).toHaveCount(0);
-};
 
 test('load the file, start a program, log on a photographed machine; another gym starts clean', async ({ page }) => {
   await fixDay(page);

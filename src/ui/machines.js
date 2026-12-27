@@ -51,6 +51,12 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
       paint();
     },
     onError: (e) => toast(e.message, { kind: 'bad' }),
+    // Saving, or picking another, before the photo is ready would lose one.
+    onBusy: (busy) => {
+      button.disabled = busy;
+      const save = button.closest('.sheet')?.querySelector('.btn--primary');
+      if (save) save.disabled = busy;
+    },
   });
   const button = onTap(el('button.btn.btn--block', { type: 'button', dataset: { addPhoto: '' } }), picker.open);
   paint();
@@ -63,7 +69,7 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
       {
         label: 'Save',
         variant: 'primary',
-        onSelect: () => {
+        onSelect: async () => {
           const saved = store.saveMachine({
             id: machine?.id,
             name: field.value.trim() || name || 'Machine',
@@ -72,6 +78,8 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
             photo,
           });
           onSaved?.(saved);
+          await store.flush();
+          if (store.machineUnsaved(saved.id)) toast('The phone could not save this machine. It may be out of space.', { kind: 'bad', duration: 6000 });
         },
       },
       { label: 'Cancel', variant: 'ghost' },
@@ -82,7 +90,8 @@ export function machineEditor({ machine = null, name = '', gymId = null, exercis
 /** Pick the machine one line of a workout is done on. */
 export function machineSheet(session, entry, onDone) {
   const ex = getExercise(entry.exerciseId);
-  const here = store.getState().machines.filter((m) => (m.gymId ?? null) === (session.gymId ?? null));
+  // Machines saved before there were gyms are offered in every gym.
+  const here = store.getState().machines.filter((m) => m.gymId == null || m.gymId === session.gymId);
   const forThis = here.filter((m) => m.exerciseIds?.includes(entry.exerciseId));
   const others = here.filter((m) => !m.exerciseIds?.includes(entry.exerciseId));
   let close = () => {};

@@ -12,7 +12,7 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 
 ## This repo also has `coach/DECISIONS.md` — route by subject, not by habit
 
-This repo is a training-program app with a second, pre-existing decision log: `coach/DECISIONS.md` (see `CLAUDE.md`), the dated record of program decisions — what the program prescribes, how a session is validated, exercise/scheme/progression changes. It predates this doc layout and stays authoritative for that subject.
+This repo is a training-program app with a second, pre-existing decision log: `coach/DECISIONS.md` (see `.claude/rules/coaching.md`), the dated record of program decisions — what the program prescribes, how a session is validated, exercise/scheme/progression changes. It predates this doc layout and stays authoritative for that subject.
 
 **Before writing a new ADR, decide which log the decision belongs to:**
 

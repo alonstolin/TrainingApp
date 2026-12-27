@@ -4,7 +4,7 @@ import { el, onTap, append } from '../dom.js';
 import { openSheet } from '../sheet.js';
 import { textSheet } from '../stepper.js';
 import { toast } from '../toast.js';
-import { begin, sessionCard, notices, resumeBlock, loggedToday, programsButton, routesFor } from '../todayparts.js';
+import { begin, startAndGo, sessionCard, notices, resumeBlock, loggedToday, programsButton, routesFor } from '../todayparts.js';
 import * as store from '../../data/store.js';
 import { CURRENT_PROGRAM } from '../../program/index.js';
 import { resolveToday, alternatives } from '../../core/schedule.js';
@@ -82,7 +82,7 @@ export function renderPlanToday(screen, rerender) {
 
   const cursor = planCursor(sessions, log, program);
   const info = weekInfo(program, cursor.week);
-  const startWorkout = (w) => begin(store.resolveWorkout(w.week, w.workoutKey, log));
+  const startWorkout = (w) => startAndGo(store.resolveWorkout(w.week, w.workoutKey, log));
   const settledToday = sessions.filter((s) => s.date === date && s.status !== 'in_progress');
   const liftedToday = settledToday.some((s) => s.programRef?.logId === log.id && s.status === 'completed');
   const isTrainingDay = log.days.includes(dayOfWeek(date));
@@ -218,7 +218,7 @@ export function renderPlanToday(screen, rerender) {
         gymChips(meta),
         onTap(
           el(`button.btn.btn--block${workoutDue || !leadRun ? '.btn--xl' : ''}${workoutDue ? '.btn--primary' : ''}`, { type: 'button', text: `Start ${session.name}`, dataset: { startWorkout: '' } }),
-          () => begin(session),
+          () => startAndGo(session),
         ),
         el('div.btn-row', null,
           onTap(el('button.btn.btn--ghost', { type: 'button', text: 'Something else' }), chooseOther),
@@ -250,7 +250,7 @@ export function renderPlanToday(screen, rerender) {
   if (optionalRuns.length) {
     append(blocks, [
       el('div.stack', null,
-        el('div.section-label', { text: 'Optional' }),
+        el('div.section-label', { text: today.restByDefault ? 'Optional · rest by default' : 'Optional' }),
         ...optionalRuns.map((c) =>
           onTap(el('button.btn.btn--block', { type: 'button', text: `Start ${c.session.name} · ${c.session.label}` }), () => begin(c.session)),
         ),

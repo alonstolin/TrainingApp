@@ -2,9 +2,8 @@
 
 import { el, onTap, append } from '../dom.js';
 import { openSheet } from '../sheet.js';
-import { stepper } from '../stepper.js';
 import { toast } from '../toast.js';
-import { begin, sessionCard, notices, resumeBlock, loggedToday, programsButton, routesFor } from '../todayparts.js';
+import { startAndGo, sessionCard, notices, resumeBlock, loggedToday, programsButton, routesFor } from '../todayparts.js';
 import { renderPlanToday } from './plan-today.js';
 import * as store from '../../data/store.js';
 import { CURRENT_PROGRAM } from '../../program/index.js';
@@ -13,57 +12,10 @@ import { resolveToday, alternatives, overlapWarning } from '../../core/schedule.
 import { activeLog } from '../../core/plans.js';
 import { weekPicture } from '../../core/attendance.js';
 import { runLoadWarnings } from '../../core/progression.js';
-import { getExercise } from '../../program/exercises.js';
 import { trainingDate, formatRelativeDate, dayName } from '../../core/dates.js';
 import { navigate } from '../../router.js';
 
 const ROLE_LABEL = { probe: 'probe week', test: 'test week', deload: 'deload' };
-
-/**
- * Start a session. On days with a bodyweight-plus lift the bodyweight is asked
- * for first: weighted pull-up strength and every percentage of its reference
- * are computed on bodyweight + load, so a stale number silently shifts the
- * prescription (SYNTHESIS §1.5).
- */
-function startAndGo(resolved, extra = {}) {
-  const needsBw =
-    resolved.kind === 'lift' &&
-    (resolved.entries ?? []).some((e) => getExercise(e.exerciseId).loadModel === 'bodyweight_plus');
-  if (!needsBw) {
-    begin(resolved, extra);
-    return;
-  }
-  const { meta } = store.getState();
-  let kg = meta.bodyweightKg ?? null;
-  const control = stepper({
-    value: kg,
-    step: 0.5,
-    min: 30,
-    max: 250,
-    label: 'kg',
-    // The keypad is itself a sheet, and sheets do not nest — it would replace
-    // this one. Half-kilo steps from the last reading are enough here.
-    allowKeypad: false,
-    onChange: (v) => {
-      kg = v;
-    },
-  });
-  openSheet({
-    title: 'Bodyweight today?',
-    subtitle: 'Pull-up strength is bodyweight plus the belt. Weigh in if you can; otherwise keep the last number.',
-    content: control,
-    actions: [
-      {
-        label: 'Use this weight',
-        onSelect: () => {
-          if (kg != null) store.logBodyweight(kg);
-          begin(resolved, { ...extra, bodyweightKg: kg ?? meta.bodyweightKg ?? null });
-        },
-      },
-      { label: 'Keep last', variant: 'ghost', onSelect: () => begin(resolved, extra) },
-    ],
-  });
-}
 
 function skipCard(card, onDone) {
   openSheet({
@@ -264,20 +216,6 @@ export default function mountToday(root) {
             text: state.pack ? 'Your structured programs are loaded. Pick the one to follow.' : 'Structured programs can run here, each with its own log.',
           }),
           onTap(el('button.btn.btn--sm', { type: 'button', text: state.pack ? 'Choose' : 'Set up' }), () => navigate('/programs')),
-        ),
-      );
-    }
-
-    // ---- first-run: bodyweight is required for honest weighted pull-up numbers
-    if (state.meta.bodyweightKg == null) {
-      blocks.appendChild(
-        el(
-          'div.banner.banner--info',
-          null,
-          el('span.grow.small', {
-            text: 'Set your bodyweight once — weighted pull-up strength is bodyweight plus added load, so without it that number drifts as you do.',
-          }),
-          onTap(el('button.btn.btn--sm', { type: 'button', text: 'Set' }), () => navigate('/settings')),
         ),
       );
     }

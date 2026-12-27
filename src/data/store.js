@@ -25,7 +25,7 @@ import {
 } from '../program/exercises.js';
 import { makeRoute } from '../core/routes.js';
 import {
-  validatePack, findProgram, activeLog, resolvePlanWorkout, resolveSlot, withoutPlanSessions, defaultDays, isPlanSession,
+  validatePack, packFitsLogs, findProgram, activeLog, resolvePlanWorkout, resolveSlot, withoutPlanSessions, defaultDays, isPlanSession,
 } from '../core/plans.js';
 
 const PERSIST_DEBOUNCE_MS = 250;
@@ -47,6 +47,7 @@ const state = {
 
 const listeners = new Set();
 const dirty = new Set();
+const dirtyMachines = new Set();
 let persistTimer = null;
 let metaDirty = false;
 
@@ -191,9 +192,11 @@ let writeChain = Promise.resolve();
 async function doPersist() {
   const ids = [...dirty];
   dirty.clear();
+  const machineIds = [...dirtyMachines];
+  dirtyMachines.clear();
   const wasMetaDirty = metaDirty;
   metaDirty = false;
-  if (!ids.length && !wasMetaDirty) return;
+  if (!ids.length && !machineIds.length && !wasMetaDirty) return;
 
   try {
     if (ids.length) {
@@ -212,6 +215,17 @@ async function doPersist() {
     for (const id of ids) dirty.add(id);
     if (wasMetaDirty) metaDirty = true;
     console.error('persist failed', e);
+  }
+  // On their own: a photo that does not fit must not keep the sessions and
+  // settings above from being saved.
+  for (const id of machineIds) {
+    const m = machineById(id);
+    try {
+      await (m ? db.put(db.STORES.machines, m) : db.del(db.STORES.machines, id));
+    } catch (e) {
+      dirtyMachines.add(id);
+      console.error('persist failed', e);
+    }
   }
 }
 
@@ -480,12 +494,13 @@ export function addSet(sessionId, entryId) {
   return updateSession(sessionId, (s) => {
     const entry = s.entries.find((e) => e.entryId === entryId);
     if (!entry) return;
-    const prev = entry.sets[entry.sets.length - 1];
+    const { technique, ...prev } = entry.sets[entry.sets.length - 1] ?? {};
+    void technique; // the finisher was done on that set, not on this one
     entry.sets.push({
       ...prev,
       setId: `s${entry.sets.length}-${Date.now().toString(36)}`,
       index: entry.sets.length,
-      type: prev?.type === 'top' ? 'work' : (prev?.type ?? 'work'),
+      type: prev.type === 'top' ? 'work' : (prev.type ?? 'work'),
       reps: null,
       seconds: null,
       rpe: null,
@@ -765,8 +780,11 @@ export async function importPack(raw) {
   const r = validatePack(raw);
   if (!r.ok) return r;
   // A program that has been trained must stay readable.
-  const missing = (state.meta.programLogs ?? []).filter((l) => !findProgram(r.pack, l.programId));
-  if (missing.length) return { ok: false, errors: ['That file does not contain a program you have already logged.'] };
+  const logs = state.meta.programLogs ?? [];
+  if (!logs.every((l) => findProgram(r.pack, l.programId))) return { ok: false, errors: ['That file does not contain a program you have already logged.'] };
+  if (!packFitsLogs(r.pack, state.sessions, logs)) {
+    return { ok: false, errors: ['That file changes workouts you have already logged, so your place and history would be lost. Nothing was changed.'] };
+  }
   await db.put(db.STORES.packs, { id: PACK_ID, pack: r.pack });
   state.pack = r.pack;
   setPackExercises(r.pack.exercises);
@@ -793,7 +811,7 @@ export function startProgram(programId, days) {
   if (!program) return null;
   const log = {
     id: newId('log'), programId, startedAt: trainingDate(), updatedAt: Date.now(),
-    days: days ?? defaultDays(program.workouts.length), swaps: {},
+    days: days ?? defaultDays(program.workouts.length), swaps: {}, startedFrom: state.meta.activeLogId ?? null,
   };
   setMeta({ programLogs: [...(state.meta.programLogs ?? []), log], activeLogId: log.id });
   return log;
@@ -812,21 +830,24 @@ export const setLogDays = (id, days) => patchLog(id, { days });
 /** Remove a log nothing has been recorded in: a program started by mistake. */
 export function removeEmptyLog(id) {
   if (state.sessions.some((s) => s.programRef?.logId === id)) return false;
+  const before = programLog(programLog(id)?.startedFrom)?.id ?? null;
   setMeta({
     programLogs: (state.meta.programLogs ?? []).filter((l) => l.id !== id),
-    activeLogId: state.meta.activeLogId === id ? null : state.meta.activeLogId,
+    activeLogId: state.meta.activeLogId === id ? before : state.meta.activeLogId,
   });
   return true;
 }
 
 const gymKey = (gymId) => gymId ?? 'any';
+/** Standing swaps at a gym. Those made before there were gyms hold until the gym has its own. */
+const swapsAt = (log, gymId) => log?.swaps?.[gymKey(gymId)] ?? log?.swaps?.any ?? {};
 
 const planCtx = (log, gymId) => ({
   logId: log.id,
   gymId: gymId ?? null,
   machines: state.machines,
   rows: (exerciseId) => state.index.get(exerciseId) ?? [],
-  swaps: log.swaps?.[gymKey(gymId)] ?? {},
+  swaps: swapsAt(log, gymId),
 });
 
 export function resolveWorkout(week, workoutKey, log = activeLog(state.meta)) {
@@ -835,8 +856,8 @@ export function resolveWorkout(week, workoutKey, log = activeLog(state.meta)) {
 
 const untouched = (entry) => !entry.sets.some((x) => x.done);
 
-/** Re-resolve one line of an open workout: a swap, or a different machine. */
-function reresolveSlot(s, idx, over) {
+/** One line of an open workout as it would be served now, or null when its program is gone. */
+function resolveLine(s, idx, over) {
   const entry = s.entries[idx];
   const snapEntry = s.prescriptionSnapshot.entries[idx];
   const log = programLog(s.programRef.logId);
@@ -844,9 +865,17 @@ function reresolveSlot(s, idx, over) {
   const slot =
     program?.workouts.find((w) => w.key === s.programRef.workoutKey)?.slots.find((x) => x.key === entry.slotKey) ??
     snapEntry.addedSlot;
-  if (!slot) return;
+  if (!slot) return null;
   const resolved = resolveSlot(program, slot, { ...planCtx(log, s.gymId), week: s.programRef.week, order: idx }, over);
   if (snapEntry.addedSlot) Object.assign(resolved, { added: true, addedSlot: slot });
+  return resolved;
+}
+
+/** Re-resolve one line of an open workout: a swap, or a different machine. */
+function reresolveSlot(s, idx, over) {
+  const entry = s.entries[idx];
+  const resolved = resolveLine(s, idx, over);
+  if (!resolved) return;
   s.prescriptionSnapshot.entries[idx] = resolved;
   s.entries[idx] = { ...entryFromPlanned(resolved, entry.entryId, idx), ...(entry.added ? { added: true } : {}) };
 }
@@ -859,7 +888,7 @@ export function swapPlanExercise(sessionId, entryId, exerciseId, { standing = fa
   const log = programLog(s.programRef.logId);
   if (standing && log) {
     const key = gymKey(s.gymId);
-    const forGym = { ...(log.swaps?.[key] ?? {}) };
+    const forGym = { ...swapsAt(log, s.gymId) };
     const programmed = s.entries[idx].swappedFrom ?? s.entries[idx].exerciseId;
     if (exerciseId === programmed) delete forGym[s.entries[idx].slotKey];
     else forGym[s.entries[idx].slotKey] = exerciseId;
@@ -870,8 +899,9 @@ export function swapPlanExercise(sessionId, entryId, exerciseId, { standing = fa
 
 /**
  * Say which machine a line is done on. Before the first set it re-reads that
- * machine's own numbers. Afterwards it only corrects the label: the sets were
- * lifted, and what they were lifted on is the thing being fixed.
+ * machine's own numbers. Afterwards the sets done keep theirs, since only what
+ * they were lifted on is being corrected, but nothing of the other machine may
+ * stay in the sets still to do.
  */
 export function setEntryMachine(sessionId, entryId, machineId) {
   const m = machineById(machineId);
@@ -883,9 +913,22 @@ export function setEntryMachine(sessionId, entryId, machineId) {
   updateSession(sessionId, (x) => {
     if (x.status === 'in_progress' && untouched(x.entries[idx])) reresolveSlot(x, idx, { exerciseId, machineId: machineId ?? null });
     else {
-      x.entries[idx].machineId = machineId ?? null;
+      const entry = x.entries[idx];
+      const changed = (entry.machineId ?? null) !== (machineId ?? null);
+      entry.machineId = machineId ?? null;
       const snapEntry = x.prescriptionSnapshot?.entries?.[idx];
       if (snapEntry) snapEntry.machineId = machineId ?? null;
+      const now = changed && x.status === 'in_progress' ? resolveLine(x, idx, { exerciseId, machineId: machineId ?? null }) : null;
+      if (now) {
+        Object.assign(snapEntry, { lastTime: now.lastTime, hint: now.hint, suggestion: now.suggestion });
+        // With no history on this machine, the set just done on it is the guide.
+        const lifted = entry.sets.findLast((set) => set.done).weightKg;
+        entry.sets.forEach((set, i) => {
+          if (set.done) return;
+          const plan = now.plannedSets[Math.min(i, now.plannedSets.length - 1)];
+          Object.assign(set, { weightKg: now.lastTime ? plan.weightKg : lifted, targetReps: plan.targetReps, targetSeconds: plan.targetSeconds });
+        });
+      }
     }
   }, { immediate: true });
 }
@@ -894,7 +937,7 @@ export function setEntryMachine(sessionId, entryId, machineId) {
 function reresolvePlanSession(sessionId) {
   updateSession(sessionId, (s) => {
     if (s.status !== 'in_progress') return;
-    const swaps = programLog(s.programRef.logId)?.swaps?.[gymKey(s.gymId)] ?? {};
+    const swaps = swapsAt(programLog(s.programRef.logId), s.gymId);
     s.entries.forEach((e, i) => {
       if (!untouched(e)) return;
       reresolveSlot(s, i, { exerciseId: swaps[e.slotKey] ?? e.swappedFrom ?? e.exerciseId });
@@ -908,8 +951,11 @@ function addPlanEntry(s, exerciseId) {
   const program = programOf(log);
   if (!program) return;
   const order = s.entries.length;
+  // The same exercise added twice is two lines, with two histories.
+  const base = `added:${exerciseId}`;
+  const n = s.entries.filter((e) => e.slotKey === base || e.slotKey?.startsWith(`${base}:`)).length;
   const slot = {
-    key: `added:${exerciseId}`, exerciseId, repMin: 8, repMax: 12, restSec: 90, alternatives: [],
+    key: n ? `${base}:${n + 1}` : base, exerciseId, repMin: 8, repMax: 12, restSec: 90, alternatives: [],
     weeks: Array.from({ length: program.weeks }, () => ({ sets: 2, rir: [1, 1] })),
   };
   const resolved = resolveSlot(program, slot, { ...planCtx(log, s.gymId), week: s.programRef.week, order });
@@ -921,6 +967,9 @@ function addPlanEntry(s, exerciseId) {
 // ---------------------------------------------------------------------------
 // Machines
 // ---------------------------------------------------------------------------
+
+/** True while the last change to a machine has not reached the phone's storage. */
+export const machineUnsaved = (id) => dirtyMachines.has(id);
 
 export const machineById = (id) => (id == null ? null : (state.machines.find((m) => m.id === id) ?? null));
 /** A removed machine keeps its history; only the name and photo are gone. */
@@ -934,14 +983,16 @@ export function saveMachine({ id, name, gymId = null, exerciseIds = [], photo = 
     createdAt: old?.createdAt ?? Date.now(), updatedAt: Date.now(),
   };
   state.machines = [...state.machines.filter((x) => x.id !== m.id), m];
-  writeChain = writeChain.then(() => db.put(db.STORES.machines, m)).catch((e) => console.error('machine persist failed', e));
+  dirtyMachines.add(m.id);
+  flush();
   notify();
   return m;
 }
 
 export function deleteMachine(id) {
   state.machines = state.machines.filter((m) => m.id !== id);
-  writeChain = writeChain.then(() => db.del(db.STORES.machines, id)).catch((e) => console.error('machine delete failed', e));
+  dirtyMachines.add(id);
+  flush();
   notify();
 }
 
@@ -950,24 +1001,22 @@ export function deleteMachine(id) {
 // ---------------------------------------------------------------------------
 
 export async function replaceAllData(meta, sessions, { routes = null, machines = null, pack = null } = {}) {
-  state.meta = { ...DEFAULT_META, ...meta, schemaVersion: SCHEMA_VERSION };
-  state.sessions = [...sessions].sort((a, b) =>
-    a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startedAt ?? 0) - (b.startedAt ?? 0),
-  );
-  await db.replaceAll(db.STORES.sessions, state.sessions);
-  await db.put(db.STORES.meta, { key: 'meta', value: state.meta });
-  if (routes) {
-    state.routes = [...routes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-    await db.replaceAll(db.STORES.routes, state.routes);
-  }
-  if (machines) {
-    state.machines = [...machines];
-    await db.replaceAll(db.STORES.machines, state.machines);
-  }
-  if (pack) {
-    state.pack = pack;
-    await db.put(db.STORES.packs, { id: PACK_ID, pack });
-  }
+  const next = {
+    meta: { ...DEFAULT_META, ...meta, schemaVersion: SCHEMA_VERSION },
+    sessions: [...sessions].sort((a, b) =>
+      a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startedAt ?? 0) - (b.startedAt ?? 0),
+    ),
+    ...(routes ? { routes: [...routes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) } : {}),
+    ...(machines ? { machines: [...machines] } : {}),
+  };
+  // Nothing older may still be on its way to the database when the import lands.
+  await flush();
+  await db.replaceStores({
+    ...next,
+    meta: [{ key: 'meta', value: next.meta }],
+    ...(pack ? { packs: [{ id: PACK_ID, pack }] } : {}),
+  });
+  Object.assign(state, next, pack ? { pack } : {});
   // The registries feed the pure layer; without this an imported custom
   // exercise or step size only takes effect after a relaunch.
   setIncrementOverrides(state.meta.increments);

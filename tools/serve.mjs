@@ -19,6 +19,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.BASE_PATH ?? '/TrainingApp';
 const PORT = Number(process.env.PORT ?? 4173);
 
+// For `npm run test:all`: hand out files that report which functions ran.
+const { withReports } = process.env.REPORT_FUNCTIONS ? await import('./functions.mjs') : {};
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -71,7 +74,7 @@ const server = http.createServer((req, res) => {
       'Cache-Control': ext === '.html' ? 'no-cache' : 'max-age=600',
       'Service-Worker-Allowed': `${BASE}/`,
     });
-    res.end(buf);
+    res.end(withReports && ext === '.js' && rel.startsWith('src/') ? withReports(buf.toString(), rel) : buf);
   });
 });
 

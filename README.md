@@ -375,6 +375,7 @@ into the 10K ramp — so a test asserts the error is not biased downward.
 
 ```bash
 npm install          # devDependencies only — the app ships one library, vendored Leaflet
+npm run test:all     # every check below plus "no function untested"; what CI runs
 npm test             # unit tests for src/core (node --test, no browser)
 npm run serve        # http://localhost:4173/TrainingApp/  ← same subpath as GitHub Pages
 npm run test:e2e     # Playwright, WebKit + iPhone emulation
@@ -405,10 +406,11 @@ src/
   ui/        dom · chart · chrome · map · stepper · timer · sheet · toast · runtracker + screens/
 vendor/leaflet/   the one runtime dependency
 tests/       unit/ (node --test) · e2e/ (Playwright)
-tools/       service-worker manifest, local server, review report, physique frames, screenshots
+tools/       the full test run, service-worker manifest, local server, review report, physique frames, screenshots
 research/    the evidence and SYNTHESIS.md, the spec the program implements
 coach/       the review loop and DECISIONS.md
 docs/agents/ conventions for Claude Code
+.claude/     rules Claude Code loads per part of the code, and the lock on tests/
 ```
 
 The DOM-free rule on `src/core/` is what makes the schedule and progression logic testable in Node with no browser and no bundler.

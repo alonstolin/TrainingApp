@@ -15,6 +15,7 @@
 
 import * as store from './store.js';
 import { buildBackup, validateBackup, mergeSessions, mergeMeta, unionById } from '../core/schema.js';
+import { mergePacks, packFitsLogs } from '../core/plans.js';
 import { APP_VERSION } from '../version.js';
 
 const filename = () => {
@@ -126,8 +127,10 @@ export async function importBackup(raw, mode = 'merge') {
   const routes = replace ? incoming.routes : unionById(current.routes, incoming.routes);
   const machines = replace ? incoming.machines : unionById(current.machines, incoming.machines);
   // A backup from before programs existed must not take the programs away: they
-  // are content, not training data, and the logs on the phone need them.
-  const pack = replace ? (incoming.pack ?? current.pack) : (current.pack ?? incoming.pack);
+  // are content, not training data, and the logs on the phone need them. A merge
+  // keeps the programs of both, preferring the file that can read every log.
+  const merged = [mergePacks(current.pack, incoming.pack), mergePacks(incoming.pack, current.pack)];
+  const pack = replace ? (incoming.pack ?? current.pack) : (merged.find((p) => packFitsLogs(p, sessions, meta.programLogs)) ?? merged[0]);
 
   await store.replaceAllData(meta, sessions, { routes, machines, pack });
 

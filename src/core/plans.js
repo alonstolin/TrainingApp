@@ -20,7 +20,7 @@
  *              history: 40 on one stack is not 40 on another
  */
 
-import { getExercise } from '../program/exercises.js';
+import { getExercise, isCustomId, EXERCISES } from '../program/exercises.js';
 import { addDays, dayOfWeek } from './dates.js';
 import { roundToIncrement } from './progression.js';
 
@@ -54,25 +54,33 @@ export function validatePack(raw) {
     if (ex?.video != null && !/^https:\/\//.test(ex.video)) errors.push(`exercise ${id}: the video is not a web link`);
   }
   if (!Array.isArray(pack.programs) || !pack.programs.length) errors.push('The file has no programs in it.');
+  const programIds = new Set();
   for (const p of Array.isArray(pack.programs) ? pack.programs : []) {
     const at = p?.name ?? p?.id ?? 'program';
+    if (programIds.has(p?.id)) errors.push(`${at}: listed twice`);
+    programIds.add(p?.id);
     if (!isStr(p?.id) || !isStr(p?.name) || !Number.isInteger(p?.weeks) || p.weeks < 1 || !Array.isArray(p?.workouts) || !p.workouts.length) {
       errors.push(`${at}: incomplete`);
       continue;
     }
     const keys = new Set();
+    const workoutKeys = new Set();
     for (const w of p.workouts) {
       if (!isStr(w?.key) || !Array.isArray(w?.slots)) {
         errors.push(`${at}: a workout is incomplete`);
         continue;
       }
+      // Progress is counted per week and workout key, so a repeat would never be served.
+      if (workoutKeys.has(w.key)) errors.push(`${at}, ${w.name}: workout key repeated`);
+      workoutKeys.add(w.key);
+      if (!w.slots.length) errors.push(`${at}, ${w.name}: no exercises`);
       for (const s of w.slots) {
         const where = `${at}, ${w.name}, ${s?.key}`;
         if (!isStr(s?.key) || keys.has(s.key)) errors.push(`${where}: slot key missing or repeated`);
         keys.add(s?.key);
         for (const id of [s?.exerciseId, ...(s?.alternatives ?? [])]) if (!exercises[id]) errors.push(`${where}: unknown exercise ${id}`);
         if (!Array.isArray(s?.weeks) || s.weeks.length !== p.weeks) errors.push(`${where}: needs ${p.weeks} weeks`);
-        else if (s.weeks.some((x) => !(x?.sets >= 1) || x.rir?.length !== x.sets)) errors.push(`${where}: a week has no sets or RIR`);
+        else if (s.weeks.some((x) => !(x?.sets >= 1) || !Array.isArray(x.rir) || x.rir.length !== x.sets || !x.rir.every((r) => r >= 0 && r <= 10 && typeof r === 'number'))) errors.push(`${where}: a week has no sets or RIR`);
       }
     }
   }
@@ -80,6 +88,38 @@ export function validatePack(raw) {
 }
 
 export const findProgram = (pack, id) => pack?.programs?.find((p) => p.id === id) ?? null;
+
+/**
+ * Can everything logged so far still be read with this pack? Sessions point at
+ * a program's week, workout, lines and exercises, so a file that renamed one of
+ * them would lose the athlete's place and history without a word.
+ */
+export function packFitsLogs(pack, sessions, logs) {
+  const known = (id) => !!(pack?.exercises?.[id] ?? EXERCISES[id]) || isCustomId(id);
+  for (const log of logs ?? []) {
+    const program = findProgram(pack, log.programId);
+    if (!program) return false;
+    if (!Object.values(log.swaps ?? {}).every((forGym) => Object.values(forGym).every(known))) return false;
+    for (const s of sessions) {
+      if (logIdOf(s) !== log.id) continue;
+      const workout = program.workouts.find((w) => w.key === s.programRef.workoutKey);
+      if (!workout || s.programRef.week > program.weeks) return false;
+      const lines = new Set(workout.slots.map((x) => x.key));
+      if (!(s.entries ?? []).every((e) => (e.added || lines.has(e.slotKey)) && known(e.exerciseId))) return false;
+    }
+  }
+  return true;
+}
+
+/** Two packs as one. Where both have a program or an exercise, `first` wins. */
+export function mergePacks(first, second) {
+  if (!first || !second) return first ?? second ?? null;
+  return {
+    ...first,
+    exercises: { ...second.exercises, ...first.exercises },
+    programs: [...first.programs, ...second.programs.filter((p) => !findProgram(first, p.id))],
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Logs
@@ -161,7 +201,12 @@ export function sameLoad(exercise, row, { machineId = null, gymId = null } = {})
 /** The machine last used for this exercise in this gym, in any log. */
 export function lastMachineFor(rows, machines, exerciseId, gymId) {
   const here = new Set(machines.filter((m) => (m.gymId ?? null) === (gymId ?? null)).map((m) => m.id));
-  for (const r of rows ?? []) if (r.machineId && here.has(r.machineId)) return r.machineId;
+  // One saved before there were gyms counts where it was last used, which the
+  // sessions already say, so nothing has to be guessed or corrected.
+  const anywhere = new Set(machines.filter((m) => m.gymId == null).map((m) => m.id));
+  for (const r of rows ?? []) {
+    if (here.has(r.machineId) || (anywhere.has(r.machineId) && r.gymId === gymId)) return r.machineId;
+  }
   // Never used yet: only certain when the gym has exactly one.
   const known = machines.filter((m) => here.has(m.id) && (m.exerciseIds ?? []).includes(exerciseId));
   return known.length === 1 ? known[0].id : null;
@@ -175,6 +220,17 @@ const done = (sets) => (sets ?? []).filter((s) => s.done && s.reps);
 const topWeight = (sets) => Math.max(...sets.map((s) => s.weightKg ?? 0));
 
 /**
+ * History to build on, newest first. A light week is lighter on purpose, so
+ * building on it would set the athlete back every time: the last full week
+ * stays the basis unless the light one beat it. `score(row, other)` puts a
+ * number on a row.
+ */
+function fromFullWeek(rows, score) {
+  const full = rows[0]?.light ? rows.findIndex((r) => !r.light) : 0;
+  return full > 0 && score(rows[full], rows[0]) >= score(rows[0], rows[full]) ? rows.slice(full) : rows;
+}
+
+/**
  * The rule as the programs state it: when every working set reaches the top of
  * the rep range, add weight. If the added weight drops you below the range, go
  * back to the previous weight and work past the top of the range first.
@@ -186,10 +242,27 @@ const topWeight = (sets) => Math.max(...sets.map((s) => s.weightKg ?? 0));
 export function suggestPlanSets(rows, spec, exercise) {
   const ex = typeof exercise === 'string' ? getExercise(exercise) : exercise;
   const { repMin, repMax, sets: n } = spec;
-  const past = (rows ?? []).filter((r) => done(r.sets).length);
+  const all = (rows ?? []).filter((r) => done(r.sets).length);
+  // Better means heavier; at the same weight, more reps over as many of those
+  // sets as both weeks have; then more sets.
+  const heavy = (r) => done(r.sets).filter((s) => (s.weightKg ?? 0) === topWeight(done(r.sets)));
+  const past = fromFullWeek(all, (row, other) => {
+    const n = Math.min(heavy(row).length, heavy(other).length);
+    return topWeight(done(row.sets)) * 1000 + heavy(row).slice(0, n).reduce((sum, s) => sum + s.reps, 0) + heavy(row).length / 100;
+  });
+  const from = past === all ? '' : 'Building on your last full week. ';
   const fill = (fn) => Array.from({ length: n }, (_, i) => fn(i));
   if (!past.length) {
     return { sets: fill(() => ({ weightKg: ex.loadModel === 'bodyweight_plus' ? 0 : null, reps: repMin })), reason: '' };
+  }
+
+  // Reps only: there is no weight to add, so the reps are all that can grow.
+  if (ex.metric === 'reps') {
+    const sets = done(past[0].sets);
+    return {
+      sets: fill((i) => ({ weightKg: null, reps: Math.max(repMin, sets[Math.min(i, sets.length - 1)].reps + 1) })),
+      reason: `${from}Aim for one more rep on every set.`,
+    };
   }
 
   const last = done(past[0].sets);
@@ -198,7 +271,8 @@ export function suggestPlanSets(rows, spec, exercise) {
 
   // Too heavy last time: every set fell short of the range, on more weight than
   // the time before, which had filled it. A light week is no evidence of that.
-  const prev = past[1] ? done(past[1].sets) : null;
+  const before = past.slice(1).find((r) => !r.light) ?? past[1];
+  const prev = before ? done(before.sets) : null;
   if (
     prev && !past[0].light && topWeight(last) > topWeight(prev) &&
     last.every((s) => s.reps < repMin) && prev.every((s) => s.reps >= repMax)
@@ -206,7 +280,7 @@ export function suggestPlanSets(rows, spec, exercise) {
     const back = topWeight(prev);
     return {
       sets: fill((i) => ({ weightKg: prev[Math.min(i, prev.length - 1)].weightKg ?? 0, reps: repMax + 1 })),
-      reason: `${topWeight(last)}${ex.unit} dropped you below ${range}. Back to ${back}${ex.unit}: work up to ${repMax + RANGE_EXTENSION} reps, then try it again.`,
+      reason: `${from}${topWeight(last)}${ex.unit} dropped you below ${range}. Back to ${back}${ex.unit}: work up to ${repMax + RANGE_EXTENSION} reps, then try it again.`,
     };
   }
 
@@ -223,14 +297,14 @@ export function suggestPlanSets(rows, spec, exercise) {
   if (last.length >= Math.min(n, past[0].planned ?? n) && last.every((s) => s.reps >= ceiling)) {
     return {
       sets: fill((i) => ({ weightKg: roundToIncrement((at(i).weightKg ?? 0) + ex.increment, 0.25), reps: repMin })),
-      reason: `You reached ${ceiling} reps on every set. Add ${ex.increment}${ex.unit}.`,
+      reason: `${from}You reached ${ceiling} reps on every set. Add ${ex.increment}${ex.unit}.`,
     };
   }
   return {
     sets: fill((i) => ({ weightKg: at(i).weightKg ?? 0, reps: Math.min(ceiling, Math.max(repMin, at(i).reps + 1)) })),
     reason: failedAbove
-      ? `Same weight. Work up to ${ceiling} reps before adding more.`
-      : `Same weight. Aim for one more rep, up to ${repMax} on every set.`,
+      ? `${from}Same weight. Work up to ${ceiling} reps before adding more.`
+      : `${from}Same weight. Aim for one more rep, up to ${repMax} on every set.`,
   };
 }
 
@@ -269,11 +343,18 @@ export function resolveSlot(program, slot, ctx, over = {}) {
     if (row) hint = { date: row.date, sets: row.sets, logId: row.logId ?? null, machineId: row.machineId ?? null, otherMachine: !near };
   }
 
-  const timed = ex.metric === 'time';
-  const spec = { repMin: slot.repMin, repMax: slot.repMax, sets: wk.sets };
+  const timed = ex.metric === 'time' || ex.metric === 'weight_time';
+  // A hold has no rep range. Swapped for an exercise that counts reps, it
+  // needs one, or no target could ever be missed.
+  const spec = { repMin: slot.repMin ?? 8, repMax: slot.repMax ?? 12, sets: wk.sets };
   const sugg = timed ? null : suggestPlanSets(own, spec, ex);
-  const lastBest = timed && last ? Math.max(...last.sets.filter((s) => s.done).map((s) => s.seconds ?? 0)) : 0;
-  const reps = timed ? 'hold' : slot.repsText ?? (slot.repMin === slot.repMax ? `${slot.repMin}` : `${slot.repMin}–${slot.repMax}`);
+  const heaviest = (r) => topWeight(r.sets.filter((s) => s.done));
+  // The longest hold with that weight: 60 s with 10 kg says nothing about 20 kg.
+  const longest = (r) => Math.max(0, ...r.sets.filter((s) => s.done && (s.weightKg ?? 0) === heaviest(r)).map((s) => s.seconds ?? 0));
+  const held = timed ? fromFullWeek(own, (r) => heaviest(r) * 10000 + longest(r))[0] : null;
+  const lastLoad = held && ex.metric === 'weight_time' ? heaviest(held) : null;
+  const lastBest = held ? longest(held) : 0;
+  const reps = timed ? 'hold' : slot.repsText ?? (spec.repMin === spec.repMax ? `${spec.repMin}` : `${spec.repMin}–${spec.repMax}`);
 
   return {
     order: ctx.order ?? 0,
@@ -293,12 +374,12 @@ export function resolveSlot(program, slot, ctx, over = {}) {
     machineId,
     lastTime: last,
     hint,
-    suggestion: timed ? (lastBest ? `Best last time: ${lastBest}s. Try to add a few seconds.` : '') : sugg.reason,
+    suggestion: timed ? (lastBest ? `${held === last ? 'Best last time' : 'Best in your last full week'}: ${lastBest}s. Try to add a few seconds.` : '') : sugg.reason,
     plannedSets: Array.from({ length: wk.sets }, (_, i) => ({
       type: 'work',
-      weightKg: timed ? undefined : sugg.sets[i].weightKg,
+      weightKg: timed ? lastLoad : sugg.sets[i].weightKg,
       targetReps: timed ? null : sugg.sets[i].reps,
-      targetSeconds: timed ? lastBest + 5 || 30 : null,
+      targetSeconds: timed ? lastBest ? lastBest + 5 : 30 : null,
       // Stored as RPE so every reader of sets has one effort scale; the screen
       // shows it as the reps in reserve the program is written in.
       rpeTarget: 10 - wk.rir[i],
@@ -334,8 +415,10 @@ export function nextPlanEntry(entries, i) {
   const left = (e) => e.sets.filter((s) => !s.done).length;
   const group = entries[i]?.superset;
   if (group) {
-    const pair = entries.map((e, j) => ({ e, j })).filter(({ e }) => e.superset === group && left(e));
-    // The partner with the most left to do goes next; a tie keeps the listed order.
+    const pair = entries.map((e, j) => ({ e, j })).filter(({ e, j }) => j !== i && e.superset === group && left(e));
+    // Another exercise of the superset goes next, the one with the most left to
+    // do first. The same one again only when the others are finished.
+    if (!pair.length && left(entries[i])) return i;
     if (pair.length) return pair.reduce((a, b) => (left(b.e) > left(a.e) ? b : a)).j;
   } else if (left(entries[i])) return i;
   const after = entries.findIndex((e, j) => j > i && left(e));
@@ -403,7 +486,9 @@ export function logProgress(index, log, program) {
       if (!cur || r.date > cur.rows[0].date) bySlot.set(r.slotKey, { exerciseId, rows: rows.filter((x) => x.logId === log.id && x.slotKey === r.slotKey) });
     }
   }
-  const best = (row) => done(row.sets).reduce((a, s) => (!a || (s.weightKg ?? 0) > (a.weightKg ?? 0) ? s : a), null) ?? row.sets.find((s) => s.done);
+  // The heaviest set; of two as heavy, the one with more reps or the longer hold.
+  const beats = (a, b) => (a.weightKg ?? 0) - (b.weightKg ?? 0) || (a.reps ?? 0) - (b.reps ?? 0) || (a.seconds ?? 0) - (b.seconds ?? 0);
+  const best = (row) => row.sets.filter((s) => s.done).sort((a, b) => beats(b, a))[0];
   return program.workouts.map((w) => ({
     key: w.key,
     name: w.name,
@@ -436,18 +521,22 @@ export function mergePlanCalendar(days, { sessions, meta, pack, today }) {
 
   const projected = new Map();
   if (log && program) {
-    const queue = [...planCursor(sessions, log, program).queue];
-    const lifted = (byDate.get(today) ?? []).some((s) => s.status !== 'in_progress');
+    // An open workout is already on the calendar, so it is not planned again.
+    const open = sessions.find((s) => logIdOf(s) === log.id && s.status === 'in_progress')?.programRef;
+    const queue = planCursor(sessions, log, program).queue.filter((w) => w.week !== open?.week || w.workoutKey !== open?.workoutKey);
+    // The same rule as Today: a skipped workout leaves the day open for the next.
+    const lifted = (byDate.get(today) ?? []).some((s) => logIdOf(s) === log.id && s.status !== 'skipped');
     const end = days.at(-1)?.date ?? today;
     for (let d = lifted ? addDays(today, 1) : today; d <= end && queue.length; d = addDays(d, 1)) {
       if (log.days.includes(dayOfWeek(d))) projected.set(d, queue.shift());
     }
   }
 
+  const programsSince = (meta.programLogs ?? []).map((l) => l.startedAt).sort()[0];
   return days.map((day) => {
-    // The old program's lift and core slots are no longer owed, so only what
-    // was actually logged on them stays.
-    const kept = log ? day.entries.filter((e) => e.track === 'run' || e.sessionId) : day.entries;
+    // From the first program on, the old program's lift and core slots are no
+    // longer owed, so only what was actually logged on them stays.
+    const kept = log && day.date >= programsSince ? day.entries.filter((e) => e.track === 'run' || e.sessionId) : day.entries;
     const logged = (byDate.get(day.date) ?? []).map((s) => ({
       track: 'lift', key: s.dayKey, status: s.status, sessionId: s.id, projected: false,
       name: s.prescriptionSnapshot?.name ?? 'Workout', short: s.prescriptionSnapshot?.name ?? 'Lift',

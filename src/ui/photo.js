@@ -38,17 +38,19 @@ function shrink(file) {
  * `capture` is not set, so the caller keeps this in the page and calls `open`
  * directly from its tap handler.
  */
-export function photoPicker({ onPhoto, onError }) {
+export function photoPicker({ onPhoto, onError, onBusy }) {
   const input = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' }, dataset: { photoInput: '' } });
   input.addEventListener('change', async () => {
     const f = input.files?.[0];
     input.value = '';
     if (!f) return;
+    onBusy(true); // shrinking takes a moment on a phone
     try {
       onPhoto(await shrink(f));
     } catch (e) {
-      onError?.(e);
+      onError(e);
     }
+    onBusy(false);
   });
   return { input, open: () => input.click() };
 }

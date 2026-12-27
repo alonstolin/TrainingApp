@@ -35,7 +35,16 @@ function importFlow(onDone) {
   const pasteBox = el('textarea', { rows: 6, placeholder: '…or paste backup JSON here' });
 
   const run = async (raw, mode) => {
-    const result = await importBackup(raw, mode);
+    let result;
+    // Nothing can be tapped while it runs: an edit made then would be lost.
+    document.body.inert = true;
+    try {
+      result = await importBackup(raw, mode);
+    } catch {
+      result = { ok: false, errors: ['The phone could not save it. It may be out of space. Nothing was changed.'] };
+    } finally {
+      document.body.inert = false;
+    }
     if (!result.ok) {
       openSheet({ title: 'Import failed', subtitle: result.errors.join('\n'), actions: [{ label: 'OK', variant: 'ghost' }] });
       return;

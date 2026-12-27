@@ -9,7 +9,7 @@ import { deriveCursors } from '../../src/core/schedule.js';
 import { sessionIntegrity, validateBackup, buildBackup, mergeMeta, migrate, DEFAULT_META, SCHEMA_VERSION } from '../../src/core/schema.js';
 import {
   validatePack, findProgram, planCursor, weekInfo, sameLoad, lastMachineFor, suggestPlanSets, resolvePlanWorkout,
-  nextPlanEntry, mergePlanCalendar, exerciseScopes, scopeSessions, logProgress, defaultDays,
+  nextPlanEntry, mergePlanCalendar, exerciseScopes, scopeSessions, logProgress, defaultDays, packFitsLogs, mergePacks,
 } from '../../src/core/plans.js';
 
 const pack = miniPack();
@@ -43,6 +43,40 @@ test('anything else is refused with a reason, never half-loaded', () => {
   assert.match(broken((p) => { p.programs[0].workouts[0].slots[0].weeks.pop(); }).errors[0], /4 weeks/);
   assert.match(broken((p) => { p.programs[0].workouts[0].slots[0].weeks[0].rir = [1]; }).errors[0], /sets or RIR/);
   assert.match(broken((p) => { p.exercises['tp:squat'].video = 'javascript:alert(1)'; }).errors[0], /web link/);
+  assert.match(broken((p) => { p.programs[0].workouts[1].key = 'upper'; }).errors[0], /workout key repeated/);
+  assert.match(broken((p) => { p.programs[1].id = 'alpha'; }).errors[0], /listed twice/);
+  assert.match(broken((p) => { p.programs[0].workouts[0].slots = []; }).errors[0], /no exercises/);
+  assert.match(broken((p) => { p.programs[0].workouts[0].slots[0].weeks[0].rir = ['1', null]; }).errors[0], /sets or RIR/);
+  assert.match(broken((p) => { p.programs[0].workouts[0].slots[0].weeks[0] = { sets: 1, rir: '1' }; }).errors[0], /sets or RIR/);
+});
+
+test('a newer file must still read everything logged', () => {
+  const logged = [planSession(2, 'upper', { entries: [
+    { exerciseId: 'tp:row-machine', slotKey: 'upper-1', sets: [] },
+    { exerciseId: 'custom:mine', slotKey: 'added:custom:mine', added: true, sets: [] },
+  ] })];
+  const fits = (f = () => {}, l = log) => {
+    const p = miniPack();
+    f(p);
+    return packFitsLogs(p, logged, [l]);
+  };
+  assert.equal(fits(), true);
+  assert.equal(fits((p) => { p.programs.shift(); }), false, 'the program is gone');
+  assert.equal(fits((p) => { p.programs[0].workouts[0].key = 'renamed'; }), false);
+  assert.equal(fits((p) => { p.programs[0].workouts[0].slots[0].key = 'renamed'; }), false);
+  assert.equal(fits((p) => { p.programs[0].weeks = 1; }), false);
+  assert.equal(fits((p) => { delete p.exercises['tp:row-machine']; }), false);
+  assert.equal(fits((p) => { delete p.exercises['tp:curl']; }, { ...log, swaps: { any: { 'upper-1': 'tp:curl' } } }), false, 'a standing swap needs its exercise');
+});
+
+test('two programs files merge, the first winning where both have a program', () => {
+  const a = miniPack();
+  const b = miniPack();
+  a.programs.pop();
+  b.programs[0].name = 'Other Alpha';
+  assert.deepEqual(mergePacks(a, b).programs.map((p) => p.name), ['Program Alpha', 'Program Beta']);
+  assert.equal(mergePacks(null, b), b);
+  assert.equal(mergePacks(null, null), null);
 });
 
 // ---- where a log stands
@@ -89,6 +123,10 @@ test('the machine used last time in this gym is picked again', () => {
   const machines = [{ id: 'm1', gymId: 'g1', exerciseIds: ['tp:row-machine'] }, { id: 'm2', gymId: 'g2', exerciseIds: ['tp:row-machine'] }];
   assert.equal(lastMachineFor([row({ machineId: 'm2' }), row({})], machines, 'tp:row-machine', 'g1'), 'm1');
   assert.equal(lastMachineFor([], machines, 'tp:row-machine', 'g2'), 'm2', 'the only one there');
+  const early = [{ id: 'm0', gymId: null, exerciseIds: ['tp:row-machine'] }];
+  assert.equal(lastMachineFor([row({ machineId: 'm0', gymId: null })], early, 'tp:row-machine', 'g1'), null, 'saved before there were gyms: ask once');
+  assert.equal(lastMachineFor([row({ machineId: 'm0', gymId: 'g1' })], early, 'tp:row-machine', 'g1'), 'm0', 'then it is known here');
+  assert.equal(lastMachineFor([row({ machineId: 'm0', gymId: 'g1' })], early, 'tp:row-machine', 'g2'), null, 'and nowhere else');
   machines.push({ id: 'm3', gymId: 'g2', exerciseIds: ['tp:row-machine'] });
   assert.equal(lastMachineFor([], machines, 'tp:row-machine', 'g2'), null, 'two to choose from: ask');
 });
@@ -154,7 +192,37 @@ test('a light week is not read as failing the weight', () => {
   assert.equal(suggest(row({ light: true, sets: sets([102.5, 5], [102.5, 5]) }), ok)[0].weightKg, 102.5);
 });
 
+test('a light week never lowers the next one, unless it was the better week', () => {
+  const light = (...x) => row({ light: true, sets: sets(...x) });
+  const full = (...x) => row({ sets: sets(...x) });
+  assert.equal(suggest(light([80, 8], [80, 8]), full([100, 8], [100, 8]))[0].weightKg, 102.5);
+  assert.deepEqual(suggest(light([100, 5], [100, 5]), full([100, 7], [100, 7]))[0], { weightKg: 100, reps: 8 });
+  assert.equal(suggest(light([100, 8], [100, 8]), full([100, 6], [100, 6]))[0].weightKg, 102.5, 'more reps at the same weight count');
+  assert.equal(suggest(light([100, 5], [100, 5]), full([90, 8], [100, 8], [100, 8]))[1].weightKg, 102.5, 'only the heaviest sets are compared');
+  assert.equal(suggest(full([62.5, 5], [62.5, 5]), light([40, 8], [40, 8]), full([60, 8], [60, 8]))[0].weightKg, 60, 'back to the last full week');
+});
+
+test('a reps-only exercise never gets a weight', () => {
+  const reps = { metric: 'reps', increment: 2.5, unit: 'kg', loadModel: 'external' };
+  const next = suggestPlanSets([row({ sets: [mkSet({ reps: 12 }), mkSet({ reps: 10 })] })], { repMin: 8, repMax: 12, sets: 2 }, reps);
+  assert.deepEqual(next.sets, [{ weightKg: null, reps: 13 }, { weightKg: null, reps: 11 }]);
+});
+
 // ---- the workout
+
+test('a hold starts at 30 seconds, then builds on the longest one of a full week', () => {
+  const hold = (rows = []) => resolvePlanWorkout(alpha, 2, 'lower', ctx([], { rows: (id) => (id === 'tp:hang' ? rows : []) })).entries[2].plannedSets[0].targetSeconds;
+  const held = (seconds, light) => row({ slotKey: 'lower-3', light, sets: [mkSet({ seconds })] });
+  assert.equal(hold(), 30);
+  assert.equal(hold([held(40, false)]), 45);
+  assert.equal(hold([held(30, true), held(60, false)]), 65);
+});
+
+test('a hold swapped for a lift gets a rep range', () => {
+  const e = resolvePlanWorkout(alpha, 2, 'lower', ctx([], { swaps: { 'lower-3': 'tp:curl' } })).entries[2];
+  assert.equal(e.label, '2 × 8–12');
+  assert.equal(e.plannedSets[0].targetReps, 8);
+});
 
 test('a week resolves its own sets, effort and technique', () => {
   const w1 = resolvePlanWorkout(alpha, 1, 'upper', ctx());
@@ -180,6 +248,10 @@ test('supersets alternate, everything else finishes first', () => {
   assert.equal(nextPlanEntry([e(null, 1, 1), e('S1', 1, 0), e('S1', 1, 0)], 2), 1);
   assert.equal(nextPlanEntry([e(null, 0, 1), e('S1', 1, 1), e('S1', 1, 1)], 2), 0, 'back to what was left');
   assert.equal(nextPlanEntry([e(null, 1)], 0), -1);
+  assert.equal(nextPlanEntry([e('S1', 0, 0), e('S1', 1, 0)], 1), 0, 'started on the second one');
+  assert.equal(nextPlanEntry([e('S1', 1, 0, 0), e('S1', 0, 0)], 0), 1, 'the other one, even with fewer sets left');
+  assert.equal(nextPlanEntry([e('S1', 1, 1, 0), e('S1', 1, 1)], 0), 0, 'the same one once the other is done');
+  assert.equal(nextPlanEntry([e('S1', 1, 0), e('S1', 0, 1), e('S1', 0, 0)], 0), 2, 'of three, the one furthest behind');
 });
 
 // ---- the rest of the app
@@ -199,6 +271,19 @@ test('the calendar puts workouts on the chosen days and drops lifts that are no 
   const lifts = days.flatMap((d) => d.entries.filter((e) => e.track !== 'run').map((e) => [d.date, e.name]));
   assert.deepEqual(lifts, [['2026-01-05', 'Alpha Upper'], ['2026-01-07', 'Alpha Lower'], ['2026-01-12', 'Alpha Upper'], ['2026-01-14', 'Alpha Lower']]);
   assert.ok(days.some((d) => d.entries.some((e) => e.track === 'run')), 'the 10K stays');
+});
+
+test('the calendar plans no workout twice, and keeps what was missed before the first program', () => {
+  const meta = { ...DEFAULT_META, startDate: '2025-12-29', programLogs: [log], activeLogId: 'L1' };
+  const opts = { from: '2025-12-29', to: '2026-01-14', today: '2026-01-05', includeOptional: true };
+  const lifts = (sessions, date) =>
+    mergePlanCalendar(buildCalendar({ sessions: [], meta }, program, opts), { sessions, meta, pack, today: opts.today })
+      .find((d) => d.date === date).entries.filter((e) => e.track === 'lift').map((e) => [e.name, e.status]);
+  const upper = (status) => [planSession(1, 'upper', { status, prescriptionSnapshot: { name: 'Alpha Upper' } })];
+  assert.deepEqual(lifts(upper('in_progress'), '2026-01-05'), [['Alpha Upper', 'in_progress']]);
+  assert.deepEqual(lifts(upper('in_progress'), '2026-01-07'), [['Alpha Lower', 'projected']]);
+  assert.deepEqual(lifts(upper('skipped'), '2026-01-05'), [['Alpha Upper', 'skipped'], ['Alpha Lower', 'projected']], 'a skip leaves the day open');
+  assert.equal(lifts([], '2025-12-29').length, 1, 'the old program was still owed then');
 });
 
 test('default training days leave the running days clear', () => {
@@ -238,6 +323,12 @@ test('log progress compares the first and latest time on the same machine', () =
   assert.deepEqual([x.first.weightKg, x.latest.weightKg], [40, 45]);
 });
 
+test('the best set is the heaviest, then the most reps, then the longest hold', () => {
+  const best = (slotKey, id, ...x) => logProgress(new Map([[id, [row({ slotKey, sets: x })]]]), log, alpha).flatMap((w) => w.slots).find((x) => x.slot.key === slotKey).latest;
+  assert.equal(best('upper-2', 'tp:curl', ...sets([40, 6], [40, 8], [35, 12])).reps, 8);
+  assert.equal(best('lower-3', 'tp:hang', mkSet({ seconds: 20 }), mkSet({ seconds: 45 })).seconds, 45);
+});
+
 // ---- backup
 
 const machine = { id: 'm1', name: 'Black one', gymId: 'g1', exerciseIds: ['tp:row-machine'], photo: 'data:image/jpeg;base64,AAAA', updatedAt: 1 };
@@ -257,6 +348,8 @@ test('merging two phones keeps the logs of both', () => {
   const m = mergeMeta(a, b);
   assert.deepEqual(m.programLogs.map((l) => l.id).sort(), ['L1', 'L2']);
   assert.equal(m.gyms.length, 1);
+  assert.equal(mergeMeta({ ...a, activeLogId: null }, { ...b, activeLogId: 'L2' }).activeLogId, null, 'a phone with logs keeps its own choice');
+  assert.equal(mergeMeta(DEFAULT_META, { ...b, activeLogId: 'L2' }).activeLogId, 'L2');
 });
 
 test('a backup from the previous version upgrades, following no structured program yet', () => {

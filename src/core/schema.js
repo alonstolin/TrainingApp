@@ -247,7 +247,8 @@ export function mergeMeta(current, incoming) {
     increments: { ...(incoming.increments ?? {}), ...(current.increments ?? {}) },
     substitutions: { ...(incoming.substitutions ?? {}), ...(current.substitutions ?? {}) },
     programLogs: unionById(current.programLogs, incoming.programLogs),
-    activeLogId: current.activeLogId ?? incoming.activeLogId ?? null,
+    // Null is a choice too (the original program) once this phone has logs.
+    activeLogId: current.activeLogId ?? (current.programLogs?.length ? null : (incoming.activeLogId ?? null)),
   };
 }
 
