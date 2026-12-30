@@ -226,6 +226,8 @@ export function renderPlanToday(screen, rerender) {
           el('p.small.muted', { style: { marginTop: '0.4rem' }, text: `${cursor.completed} of ${cursor.total} workouts done. The log stays in History and Progress.` }),
         ),
         onTap(el('button.btn.btn--primary.btn--block', { type: 'button', text: 'Choose the next program' }), () => navigate('/programs')),
+        // The running season can outlast the program, and a run can be done on any day.
+        season ? onTap(el('button.btn.btn--ghost.btn--block', { type: 'button', text: 'Something else' }), chooseOther) : null,
       ),
     );
   } else if (!open) {

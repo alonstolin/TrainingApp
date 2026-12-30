@@ -73,6 +73,24 @@ test('pain the next morning turns the skill run into an easy one', async ({ page
   await expect(page.locator('[data-run-card]')).toContainText('Week 6');
 });
 
+test('a run can still be picked for any day once the lifting program is finished', async ({ page }) => {
+  await setUp(page, MONDAY);
+  await read(page, async (store) => {
+    const { planCursor } = await import('/TrainingApp/src/core/plans.js');
+    for (;;) {
+      const { meta, sessions } = store.getState();
+      const log = meta.programLogs[0];
+      const { finished, next } = planCursor(sessions, log, store.programOf(log));
+      if (finished) return;
+      store.skipSession(store.resolveWorkout(next.week, next.workoutKey, log), { date: '2026-09-01' });
+    }
+  });
+  await expect(page.locator('[data-finished]')).toBeVisible();
+  await page.locator('button', { hasText: 'Something else' }).click();
+  await page.locator('.sheet button', { hasText: 'Long Run' }).click();
+  await expect(page.locator('.screen--session')).toContainText('Week 1 · Base');
+});
+
 test('the planner aims for the distance a waiting boss asks for', async ({ page }) => {
   await setUp(page, SATURDAY);
   await seedRun(page, { date: '2026-09-19', variant: 'long', week: 5, km: 4.5, sec: 1900 });

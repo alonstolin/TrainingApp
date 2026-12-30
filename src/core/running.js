@@ -115,7 +115,11 @@ export function seasonPosition(sessions, program, today = trainingDate()) {
 
   // The newest answer. An unanswered run is not a run without pain.
   const hurtAsOf = (list) => list.find((s) => s.run?.painNext != null)?.run.painNext === 'yes';
-  const pain = hurtAsOf(runs);
+  // Starting the season again does not heal anything: until its first answer,
+  // a recent answer from the season before still holds.
+  const answered = runs.some((s) => s.run?.painNext != null);
+  const recent = completedRuns(sessions).sort(newestFirst).filter((s) => daysBetween(s.date, today) < LONG_GAP_DAYS);
+  const pain = hurtAsOf(answered ? runs : recent);
 
   const last = longs[0];
   const at = runs.indexOf(last);
@@ -281,7 +285,8 @@ export function seasonWarnings(warnings, prescription, run, { priorInjury = fals
 
 /** The last run, when its next-morning pain question is still open. */
 export function painQuestion(sessions, season, today = trainingDate()) {
-  const last = season && seasonRuns(sessions, season)[0];
+  // A run from the season before still gets its question after a restart.
+  const last = season && completedRuns(sessions).filter((s) => s.programRef?.runSeason).sort(newestFirst)[0];
   if (!last || last.run?.painNext != null) return null;
   const age = daysBetween(last.date, today);
   return age >= 1 && age < GAP_DAYS ? last : null;

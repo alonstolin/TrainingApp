@@ -368,10 +368,22 @@ test('merging a backup into a new phone brings the season along; a season on the
   const here = { ...DEFAULT_META, runSeason: season({ id: 'here' }) };
   const backup = { ...DEFAULT_META, runSeason: season() };
   const begun = { ...run('2027-01-09', 'long', 1, 4), programRef: { runSeason: 'here', runWeek: 1 } };
-  assert.equal(mergeMeta(here, backup, [begun]).runSeason.id, 'here');
-  assert.equal(mergeMeta(here, backup, []).runSeason.id, 'season-1', 'one with no runs yet gives way');
-  assert.equal(mergeMeta(here, backup, [run('2027-01-09', 'long', 1, 4)]).runSeason.id, 'here', 'a restart is kept');
-  assert.equal(mergeMeta(here, DEFAULT_META, []).runSeason.id, 'here');
+  const theirs = [run('2027-01-09', 'long', 1, 4)];
+  const merged = (from, o) => mergeMeta(here, from, o).runSeason.id;
+  assert.equal(merged(backup, { here: [begun], theirs }), 'here');
+  assert.equal(merged(backup, { here: [], theirs }), 'season-1', 'one with no runs yet gives way to one with runs');
+  assert.equal(merged(backup, { here: [], theirs: [] }), 'here');
+  assert.equal(merged(backup, { here: theirs, theirs }), 'here', 'a restart is kept');
+  assert.equal(merged(DEFAULT_META, { here: [], theirs }), 'here');
+});
+
+test('starting the season again does not clear a painful run', () => {
+  const again = season({ id: 'season-2', startedAt: '2027-02-15' });
+  const hurt = [run('2027-02-13', 'long', 6, 5, { pain: 'yes' })];
+  assert.equal(seasonPosition(hurt, withSeason(program, again), '2027-02-15').easyOnly, true);
+  assert.equal(seasonPosition(hurt, withSeason(program, again), '2027-03-20').easyOnly, false);
+  const open = [run('2027-02-13', 'long', 6, 5)];
+  assert.equal(painQuestion(open, again, '2027-02-15'), open[0]);
 });
 
 test('no skill run the morning after a long run done late', () => {
