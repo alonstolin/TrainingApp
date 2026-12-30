@@ -14,7 +14,8 @@ hills, tempo, intervals, with light weeks in 4 and 10. The old 10K plan stays
 in the original program.
 
 - **Position** comes from the season's own runs. The long run moves the week on.
-  10 days off step back one week, 21 days two, but never to a race already done.
+  10 days off step back one week, 21 days two; so do 21 and 42 days without a
+  long run. It never goes back to a race already done.
   A race counts from 4.9 km by GPS; a shorter one is raced again.
 - **Pain** of 3/10 or more the next morning repeats the week, easy running only,
   until a later run is answered with no.
@@ -22,8 +23,9 @@ in the original program.
 - **A race waits** until a run of 5.5 km in the last 30 days: with its 1 km
   warm-up it is about 6 km, the 10% limit. While waiting, the long run is a
   distance that builds to 5.5 km inside that limit.
-- **Load warnings** (10% a run, 30% a week) stay quiet for a run that kept to
-  its target, since the plan has its own limits. Going past it still warns.
+- **Load warnings:** the 30% weekly one stays quiet for a run that kept to its
+  target, since light weeks make the next look like a jump. The 10% one stays,
+  except inside week 1 (25 to 30 minutes).
 - **Ladders:** 5 km time from races only, Legend at 27:30; and the weekly long
   run up to 10 km, credited only up to 110% of the 30-day longest. Attendance
   and extra kilometres earn nothing.

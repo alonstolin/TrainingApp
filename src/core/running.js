@@ -14,7 +14,7 @@
 import { daysBetween, startOfWeek, trainingDate } from './dates.js';
 import { SPIKE_LIMIT } from './progression.js';
 import {
-  WARM_UP_WEEKS, SEASON_WEEKS, BETWEEN_SEASONS, EXTRA_RUN, painRun, SPEED_GOAL_SEC, DISTANCE_RUNGS,
+  WARM_UP_WEEKS, SEASON_WEEKS, BETWEEN_SEASONS, AFTER_A_BREAK, EXTRA_RUN, painRun, SPEED_GOAL_SEC, DISTANCE_RUNGS,
 } from '../program/running.js';
 
 export const RUNNING_RANKS = ['Iron', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Legend'];
@@ -25,6 +25,8 @@ const LONG_GAP_DAYS = 21;
 /** A boss needs a run this long in the last 30 days: 1 km easy + 5 km is 6 km, 110% of about 5.5. */
 export const BOSS_READY_KM = 5.5;
 const WINDOW_DAYS = 30;
+/** Week 1 goes from 25 to 30 minutes; a bit more than that ratio leaves room for pace. */
+const FIRST_WEEK_RATIO = 1.3;
 /** GPS reads a measured 5 km a little short; anything from here up is a 5K. */
 const FIVE_K_MIN = 4.95;
 /** GPS can lose 2% of a distance that was run in full, so a set distance counts from there. */
@@ -97,7 +99,7 @@ function longestBefore(sessions, date, exceptId = null) {
 /**
  * The week due now, worked out from the last long run: done, it moves the week
  * on; painful the next morning, its week repeats. Skill runs never move it.
- * Every break since then steps back. A boss waits until the legs are ready,
+ * Every break since then steps back, and so do weeks without a long run. A boss waits until the legs are ready,
  * stays until 5 km are done, and is never asked for twice.
  *
  * @returns {{week:number, reason:null|'gap'|'pain'|'boss-waits'|'boss-short', easyOnly:boolean, buildKm:number|null}}
@@ -112,8 +114,6 @@ export function seasonPosition(sessions, program, today = trainingDate()) {
   // The newest answer. An unanswered run is not a run without pain.
   const hurtAsOf = (list) => list.find((s) => s.run?.painNext != null)?.run.painNext === 'yes';
   const pain = hurtAsOf(runs);
-  const end = program.runPlan.length;
-  if (beaten.has(end)) return { week: end + 1, reason: pain ? 'pain' : null, easyOnly: pain, buildKm: null };
 
   const last = longs[0];
   const at = runs.indexOf(last);
@@ -125,7 +125,15 @@ export function seasonPosition(sessions, program, today = trainingDate()) {
   // Breaks since that long run, the one up to today included.
   const dates = [...(last ? runs.slice(0, at + 1) : runs).map((s) => s.date).reverse(), today];
   const breaks = dates.slice(1).map((d, i) => daysBetween(dates[i], d));
-  const back = breaks.reduce((n, days) => n + (days >= LONG_GAP_DAYS ? 2 : days >= GAP_DAYS ? 1 : 0), 0);
+  const sinceLong = last ? daysBetween(last.date, today) : 0;
+  const back = Math.max(
+    breaks.reduce((n, days) => n + (days >= LONG_GAP_DAYS ? 2 : days >= GAP_DAYS ? 1 : 0), 0),
+    sinceLong >= 2 * LONG_GAP_DAYS ? 2 : sinceLong >= LONG_GAP_DAYS ? 1 : 0,
+  );
+  // A cleared season stays cleared; a break only makes its runs shorter.
+  const end = program.runPlan.length;
+  if (beaten.has(end)) return { week: end + 1, reason: pain ? 'pain' : back ? 'gap' : null, easyOnly: pain, buildKm: null };
+
   const steppedBack = back > 0 && week > 1;
   week = Math.max(1, week - back);
   if (beaten.has(week)) week += steppedBack || repeats ? -1 : 1;
@@ -178,8 +186,8 @@ export function justRan(sessions, program, key, date) {
 }
 
 /** The spec for one run of a week. */
-function runSpec(program, variant, week, { easyOnly = false, buildKm = null } = {}) {
-  const plan = program.runPlan[week - 1] ?? program.runMaintenance;
+function runSpec(program, variant, week, { easyOnly = false, buildKm = null, reason = null } = {}) {
+  const plan = program.runPlan[week - 1] ?? (reason === 'gap' ? AFTER_A_BREAK : program.runMaintenance);
   if (variant === 'easy') return plan.easy ?? EXTRA_RUN;
   // A warm-up week is already easier than the run that replaces a skill run.
   if (variant === 'skill' && easyOnly && !plan.walk) return painRun(plan.skill);
@@ -248,14 +256,17 @@ export function resolveSeasonRun(program, variant, week, position = {}) {
 }
 
 /**
- * Whether a season run stayed inside its target, with a little room. The plan
- * has its own limits on how fast it grows, and its light weeks make the next
- * week look like a jump, so the load warnings are for runs that went past it.
+ * The load warnings that say something the season has not allowed for. After a
+ * light week the next one always looks like a jump, and week 1 grows from its
+ * own first run. Anything else, or a run past its target, still warns.
  */
-export function keptToPlan(prescription, run) {
-  const { target, runSeason } = prescription ?? {};
-  if (!runSeason || !target) return false;
-  return target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
+export function seasonWarnings(warnings, prescription, run) {
+  const { target, runSeason, runWeek } = prescription ?? {};
+  if (!runSeason || !target) return warnings;
+  const kept = target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
+  if (!kept) return warnings;
+  const spikes = warnings.filter((w) => w.kind === 'spike' && !(runWeek === 1 && w.ratio <= FIRST_WEEK_RATIO));
+  return spikes.length ? warnings : [];
 }
 
 /** The last run, when its next-morning pain question is still open. */

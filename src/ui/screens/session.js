@@ -29,7 +29,7 @@ import { sessionIntegrity } from '../../core/schema.js';
 import { getProgram } from '../../program/index.js';
 import { machineThumb, machineSheet } from '../machines.js';
 import { planPrescription } from '../planentry.js';
-import { keptToPlan } from '../../core/running.js';
+import { seasonWarnings } from '../../core/running.js';
 import { runSteps } from '../todayparts.js';
 import { navigate } from '../../router.js';
 
@@ -992,7 +992,8 @@ function mountRun(screen, session, ctx) {
               draft.routeId = r.id;
               draft.plannedKm = r.km;
               // The route's distance is the honest prefill until GPS says otherwise.
-              if (!draft.track?.length) draft.distanceKm = r.km;
+              // A race is 5 km on any route: the rest of a longer loop is the way home.
+              if (!draft.track?.length) draft.distanceKm = snap.target?.full ? Math.min(r.km, snap.target.km) : r.km;
               save();
               render();
             },
@@ -1238,11 +1239,12 @@ function mountRun(screen, session, ctx) {
     // 5.5 that became 7 is exactly the run the guard exists for (SYNTHESIS §3.1).
     if (!confirmed) {
       const { sessions, meta } = store.getState();
-      const warnings = keptToPlan(snap, draft) ? [] : runLoadWarnings(
+      const load = runLoadWarnings(
         sessions,
         { km: draft.distanceKm, date: session.date, sessionId: session.id },
         { today: session.date, priorInjury: meta.priorLowerLimbInjury === true },
       );
+      const warnings = seasonWarnings(load, snap, draft);
       if (warnings.length) {
         openSheet({
           title: 'That is a bigger jump than planned',

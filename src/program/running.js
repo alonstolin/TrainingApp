@@ -80,6 +80,9 @@ export const SEASON_WEEKS = [
 /** After the last boss, until a new season starts: enough to hold the fitness. */
 export const BETWEEN_SEASONS = { label: 'Season clear', stage: 'Between seasons', skill: strides(25, 4), long: long(40) };
 
+/** Between seasons, the first week after a break. */
+export const AFTER_A_BREAK = { ...BETWEEN_SEASONS, skill: easy(25), long: long(33) };
+
 /** The optional third run. Never part of the progression. */
 export const EXTRA_RUN = { ...easy(20), name: 'Extra Easy Run' };
 

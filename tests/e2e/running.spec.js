@@ -97,10 +97,17 @@ test('a boss is raced from Today, shows on the calendar, and moves the 5K ladder
   await expect(page.locator('.sheet')).toContainText('BOSS');
   await expect(page.locator('.sheet [data-run-steps]')).toContainText('race 5 km');
 
+  await read(page, (store) => store.saveRoute({ name: 'Long way', waypoints: [{ lat: 32, lon: 34.8 }, { lat: 32.0482, lon: 34.8 }] }).id);
   await page.goto('./#/');
+  await expect(page.locator('[data-run-card] [data-route-fit]')).toContainText('Long way');
   await page.locator('[data-run-card] button', { hasText: 'Start Boss' }).click();
   await expect(page.locator('.screen--session')).toContainText('aim for 8–9');
   await page.locator('button', { hasText: 'Stopwatch' }).waitFor();
+  // A longer route does not make the race longer, or the 5K time would flatter.
+  await page.locator('button', { hasText: 'Pick a route' }).click();
+  await page.locator('[data-pick-route]').click();
+  await expect(page.locator('[data-route-card]')).toContainText('Long way · 5.3');
+  expect(await read(page, (store) => store.activeSession().run.distanceKm)).toBe(5);
   await read(page, async (store) => {
     const s = store.activeSession();
     store.updateSession(s.id, (x) => { x.run = { ...x.run, distanceKm: 5, durationSec: 1900 }; });

@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { mkSession, program } from './_fixtures.mjs';
 import { SEASON_WEEKS } from '../../src/program/running.js';
 import {
-  withSeason, seasonPosition, validRunDays, extraRunDay, painQuestion, speedLadder, distanceLadder, resolveSeasonRun, changeRunDays, keptToPlan, BOSS_READY_KM,
+  withSeason, seasonPosition, validRunDays, extraRunDay, painQuestion, speedLadder, distanceLadder, resolveSeasonRun, changeRunDays, seasonWarnings, BOSS_READY_KM,
 } from '../../src/core/running.js';
 import { deriveCursors, resolveToday } from '../../src/core/schedule.js';
 import { buildCalendar, projectNextBoss } from '../../src/core/calendar.js';
@@ -316,14 +316,32 @@ test('days changed after this week’s long run start next week', () => {
   }
 });
 
-test('a run that kept to its target is not warned about; one that went past it is', () => {
-  const timed = resolveSeasonRun(S, 'long', 1);
-  assert.equal(keptToPlan(timed, { distanceKm: 4.4, durationSec: 31 * 60 }), true);
-  assert.equal(keptToPlan(timed, { distanceKm: 6, durationSec: 42 * 60 }), false);
+test('load warnings: quiet for the jumps the season plans, loud for a real one', () => {
+  const weekly = { kind: 'weekly', ratio: 1.36 };
+  const spike = (ratio) => ({ kind: 'spike', ratio });
+  const first = resolveSeasonRun(S, 'long', 1);
+  const fifth = resolveSeasonRun(S, 'long', 5);
+  assert.deepEqual(seasonWarnings([weekly], fifth, { distanceKm: 5.6, durationSec: 40 * 60 }), []);
+  assert.equal(seasonWarnings([weekly], fifth, { distanceKm: 8, durationSec: 55 * 60 }).length, 1, 'past the target');
+  assert.deepEqual(seasonWarnings([spike(1.2)], first, { distanceKm: 4.4, durationSec: 30 * 60 }), []);
+  assert.equal(seasonWarnings([spike(10)], first, { distanceKm: 44, durationSec: 30 * 60 }).length, 1, 'a mistyped distance');
+  assert.equal(seasonWarnings([spike(1.7), weekly], fifth, { distanceKm: 6.9, durationSec: 39 * 60 }).length, 2);
   const race = resolveSeasonRun(S, 'long', 6);
-  assert.equal(keptToPlan(race, { distanceKm: 5.1, durationSec: 1900 }), true);
-  assert.equal(keptToPlan(race, { distanceKm: 7, durationSec: 2700 }), false);
-  assert.equal(keptToPlan({ target: { km: 5 } }, { distanceKm: 5, durationSec: 1900 }), false, 'the old plan warns as before');
+  assert.deepEqual(seasonWarnings([weekly], race, { distanceKm: 5.1, durationSec: 1900 }), []);
+  assert.equal(seasonWarnings([weekly], { target: { km: 5 } }, { distanceKm: 5, durationSec: 1900 }).length, 1, 'the old plan warns as before');
+});
+
+test('weeks without a long run step back too, and a break after the season makes its runs shorter', () => {
+  const log = [run('2027-02-27', 'long', 8, 6.3)];
+  for (let d = '2027-03-02'; d <= '2027-04-13'; d = addDays(d, 7)) log.push(run(d, 'skill', 9, 4));
+  assert.equal(seasonPosition(log, S, '2027-03-19').week, 9);
+  assert.equal(seasonPosition(log, S, '2027-03-20').week, 8);
+  assert.equal(seasonPosition(log, S, '2027-04-14').week, 7);
+
+  const clear = seasonPosition([run('2027-03-27', 'long', 12, 5)], S, '2027-07-03');
+  assert.deepEqual(clear, { week: 13, reason: 'gap', easyOnly: false, buildKm: null });
+  assert.equal(resolveSeasonRun(S, 'long', 13, clear).target.minutes, 33);
+  assert.equal(resolveSeasonRun(S, 'long', 13, clear).weekLabel, 'Season clear · Between seasons');
 });
 
 test('merging a backup into a new phone brings the season along; a season on the phone wins', () => {

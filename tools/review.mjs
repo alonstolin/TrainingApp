@@ -29,7 +29,7 @@ import { startOfWeek, addDays, daysBetween, formatDuration, trainingDate } from 
 import { PROGRAMS, CURRENT_PROGRAM, getExercise, MAIN_LIFTS, MUSCLE_LABELS } from '../src/program/index.js';
 import { setIncrementOverrides, setCustomExercises, setPackExercises } from '../src/program/exercises.js';
 import { withoutPlanSessions, logIdOf, planCursor, findProgram, logProgress, activeLog } from '../src/core/plans.js';
-import { withSeason, keptToPlan } from '../src/core/running.js';
+import { withSeason, seasonWarnings } from '../src/core/running.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -569,7 +569,8 @@ for (const r of runs) {
   // Judged against what was known AT THE TIME: passing the whole log let a
   // Tuesday run be blamed for the Saturday long run that had not happened yet.
   const asOf = sessions.filter((x) => x.date <= r.date);
-  const warn = keptToPlan(s?.prescriptionSnapshot, s?.run) ? [] : runLoadWarnings(asOf, { km: r.km, date: r.date, sessionId: r.sessionId }, { today: r.date, priorInjury: meta.priorLowerLimbInjury === true });
+  const load = runLoadWarnings(asOf, { km: r.km, date: r.date, sessionId: r.sessionId }, { today: r.date, priorInjury: meta.priorLowerLimbInjury === true });
+  const warn = seasonWarnings(load, s?.prescriptionSnapshot, s?.run ?? {});
   runRows.push([
     r.date,
     r.variant,
