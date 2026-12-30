@@ -45,6 +45,11 @@ export const DEFAULT_META = {
   programLogs: [],
   /** The log Today serves. null → the original program. */
   activeLogId: null,
+  /**
+   * The running season (core/running.js): { id, startedAt, entry:'base'|'walk',
+   * days:{ skill, long }, dayChanges?:[{ until, days }] }. null → the old 10K plan.
+   */
+  runSeason: null,
 };
 
 /** Migration chain: index N upgrades vN → vN+1. Append, never rewrite. */
@@ -105,6 +110,9 @@ export function validateSession(s, label = 'session') {
   if (s.gymId != null && !isStr(s.gymId)) errs.push(`${label}: gymId must be a string`);
   if (s.run?.talkTest != null && !['yes', 'no'].includes(s.run.talkTest)) {
     errs.push(`${label}: run.talkTest must be "yes" or "no"`);
+  }
+  if (s.run?.painNext != null && !['yes', 'no'].includes(s.run.painNext)) {
+    errs.push(`${label}: run.painNext must be "yes" or "no"`);
   }
   if (s.kind === 'run' && s.status === 'completed' && !s.run) {
     errs.push(`${label}: completed run has no run data`);
@@ -249,6 +257,7 @@ export function mergeMeta(current, incoming) {
     programLogs: unionById(current.programLogs, incoming.programLogs),
     // Null is a choice too (the original program) once this phone has logs.
     activeLogId: current.activeLogId ?? (current.programLogs?.length ? null : (incoming.activeLogId ?? null)),
+    runSeason: current.runSeason ?? incoming.runSeason ?? null,
   };
 }
 

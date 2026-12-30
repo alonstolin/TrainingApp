@@ -6,10 +6,10 @@ import { textSheet } from '../stepper.js';
 import { toast } from '../toast.js';
 import { begin, startAndGo, sessionCard, notices, resumeBlock, loggedToday, programsButton, routesFor } from '../todayparts.js';
 import * as store from '../../data/store.js';
-import { CURRENT_PROGRAM } from '../../program/index.js';
 import { resolveToday, alternatives } from '../../core/schedule.js';
 import { activeLog, planCursor, weekInfo } from '../../core/plans.js';
 import { runLoadWarnings } from '../../core/progression.js';
+import { painQuestion } from '../../core/running.js';
 import { trainingDate, formatRelativeDate, dayName, dayOfWeek, addDays } from '../../core/dates.js';
 import { navigate } from '../../router.js';
 
@@ -41,6 +41,19 @@ function gymChips(meta) {
     ),
   );
   return el('div', null, el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, 'Training at'), chips);
+}
+
+/** Asked the day after a run: next-morning pain decides whether the plan moves on. */
+function painCard(run) {
+  const answer = (v) => store.updateSession(run.id, (s) => { s.run.painNext = v; });
+  return el('div.card', { dataset: { painQuestion: '' } },
+    el('div.listitem-title', { text: 'Any pain the morning after your last run?' }),
+    el('p.small.muted', { style: { margin: '0.35rem 0 0.75rem' }, text: 'Count it from 3 out of 10. Tired muscles don’t count. Pain in one spot on a bone means stop running and get it checked.' }),
+    el('div.btn-row', null,
+      onTap(el('button.btn', { type: 'button', text: 'No' }), () => answer('no')),
+      onTap(el('button.btn', { type: 'button', text: 'Yes, 3 or more' }), () => answer('yes')),
+    ),
+  );
 }
 
 function workoutCard(session, { kicker }) {
@@ -109,8 +122,19 @@ export function renderPlanToday(screen, rerender) {
   append(blocks, notices(base));
   if (open) blocks.appendChild(resumeBlock(open));
 
-  // ---- the runs due today. The 10K plan is a track of its own.
-  const today = resolveToday(base, CURRENT_PROGRAM);
+  // ---- the runs due today: a track of its own beside the program
+  const season = store.runSeason();
+  if (!open && !season) {
+    blocks.appendChild(
+      el('div.banner.banner--info', { dataset: { runningBanner: '' } },
+        el('span.grow.small', { text: 'Your new running program is ready: 12 weeks, two runs a week, and a 5K boss in weeks 6 and 12.' }),
+        onTap(el('button.btn.btn--sm', { type: 'button', text: 'Set up' }), () => navigate('/running')),
+      ),
+    );
+  }
+  const hurt = open ? null : painQuestion(base.sessions, season);
+  if (hurt) blocks.appendChild(painCard(hurt));
+  const today = resolveToday(base, store.runProgram());
   const isRun = (c) => c?.track === 'run';
   const runs = open ? [] : [today.primary, ...today.also].filter(isRun);
   const optionalRuns = open ? [] : today.optional.filter(isRun);
@@ -133,7 +157,7 @@ export function renderPlanToday(screen, rerender) {
     const workouts = cursor.queue.slice(0, program.workouts.length).map((w, i) =>
       row('lift', program.workouts.find((x) => x.key === w.workoutKey).name, `Week ${w.week}`, () => startWorkout(w), i === 0 ? 'NEXT' : null),
     );
-    const runRows = alternatives(base, CURRENT_PROGRAM)
+    const runRows = alternatives(base, store.runProgram())
       .filter((a) => a.track === 'run' && !a.unavailable)
       .map((a) => row('run', a.session.name, a.subtitle ?? '', () => begin(a.session)));
     close = openSheet({
@@ -180,7 +204,7 @@ export function renderPlanToday(screen, rerender) {
   const skipRun = (card) =>
     openSheet({
       title: `Skip ${card.session.name}?`,
-      subtitle: 'It is recorded as skipped and the 10K plan carries on.',
+      subtitle: season ? 'It is recorded as skipped. The week moves on when its long run is done.' : 'It is recorded as skipped and the 10K plan carries on.',
       actions: [
         { label: 'Mark as skipped', variant: 'danger', onSelect: () => { store.skipSession(card.session, { mesocycle: store.cursors().mesocycle }); toast('Marked as skipped'); rerender(); } },
         { label: 'Cancel', variant: 'ghost' },
@@ -258,5 +282,6 @@ export function renderPlanToday(screen, rerender) {
     ]);
   }
   if (settledToday.length) blocks.appendChild(loggedToday(settledToday));
+  if (season) blocks.appendChild(onTap(el('button.btn.btn--ghost.btn--block', { type: 'button', text: 'Running program', dataset: { running: '' } }), () => navigate('/running')));
   blocks.appendChild(programsButton());
 }

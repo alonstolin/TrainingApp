@@ -29,6 +29,7 @@ import { dayOfWeek, addDays, daysBetween, trainingDate, startOfWeek } from './da
 import { resolveSession, weekModifier } from './prescribe.js';
 import { getExercise } from '../program/exercises.js';
 import { isPlanSession } from './plans.js';
+import { isPlanRun, seasonPosition, justRan } from './running.js';
 
 const LOOKBACK_CAP_DAYS = 60; // ceiling on the missed-slot walk
 
@@ -199,7 +200,8 @@ export function deriveCursors(sessions, program, opts = {}) {
   const liftDates = lifts.filter((s) => s.status === 'completed').map((s) => s.date).sort();
   const liftCompleted = liftDates.length;
 
-  const runs = settled.filter((s) => s.kind === 'run');
+  // The old 10K plan and a running season each count only their own runs.
+  const runs = settled.filter((s) => s.kind === 'run' && isPlanRun(s, program));
   const longRunDates = runs
     .filter((s) => s.variant === 'long' && s.status === 'completed')
     .map((s) => s.date)
@@ -208,6 +210,8 @@ export function deriveCursors(sessions, program, opts = {}) {
   const easyCompleted = runs.filter(
     (s) => s.variant === 'easy' && s.status === 'completed',
   ).length;
+
+  const position = program.season ? seasonPosition(sessions, program, today) : null;
 
   const coreCompleted = settled.filter(hasCoreWork).length;
 
@@ -226,7 +230,8 @@ export function deriveCursors(sessions, program, opts = {}) {
       // The run week advances only when that week's long run is banked. This is
       // what structurally enforces the "no single-session distance spike" rule
       // even when weeks get missed — you repeat the week rather than skipping ahead.
-      week: longCompleted + 1,
+      week: position?.week ?? longCompleted + 1,
+      position,
     },
     core: { completed: coreCompleted },
     mesocycle: meso.mesocycle,
@@ -395,6 +400,7 @@ export function resolveToday(state, program, today = trainingDate()) {
     role: cursors.role,
     weekInMeso: cursors.weekInMeso,
     runWeek: cursors.run.week,
+    runPosition: cursors.run.position,
     coreCompleted: cursors.core.completed,
     historyFor,
     bodyweightKg: meta?.bodyweightKg ?? null,
@@ -405,7 +411,7 @@ export function resolveToday(state, program, today = trainingDate()) {
 
   const resume = sessions.find((s) => s.status === 'in_progress') ?? null;
   const doneToday = sessions.filter((s) => s.date === today && isSettled(s));
-  const slots = program.weekTemplate[dayOfWeek(today)] ?? [];
+  const slots = (program.weekTemplate[dayOfWeek(today)] ?? []).filter((s) => !justRan(sessions, program, s.key, today));
 
   /**
    * A calendar slot resolves to what the CURSOR says, not what the calendar says.
@@ -509,6 +515,7 @@ export function alternatives(state, program, today = trainingDate()) {
     role: cursors.role,
     weekInMeso: cursors.weekInMeso,
     runWeek: cursors.run.week,
+    runPosition: cursors.run.position,
     coreCompleted: cursors.core.completed,
     historyFor,
     bodyweightKg: meta?.bodyweightKg ?? null,
@@ -523,7 +530,7 @@ export function alternatives(state, program, today = trainingDate()) {
     ...program.liftCycle.slice(0, nextIdx),
   ];
 
-  const keys = [...liftOrder, 'run:easy', 'run:long', 'core', 'lift:E'];
+  const keys = [...liftOrder, ...(program.season ? ['run:skill'] : []), 'run:easy', 'run:long', 'core', 'lift:E'];
 
   return keys.map((key) => {
     const session = resolveSession(program, key, ctx);
@@ -538,7 +545,7 @@ export function alternatives(state, program, today = trainingDate()) {
         session.kind === 'lift'
           ? session.focus
           : session.kind === 'run'
-            ? `Week ${session.runWeek} · ${session.label}`
+            ? `${session.weekLabel ?? `Week ${session.runWeek}`} · ${session.label}`
             : session.phaseName,
     };
   });

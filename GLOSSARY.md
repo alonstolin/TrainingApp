@@ -48,6 +48,20 @@ _Avoid_: Block, entry
 One physical machine in one gym, with a photo. Weights on two machines are never compared.
 _Avoid_: Station, equipment
 
+### Running
+
+**Season**:
+One time through the 12-week running program, with its own place. Starting again opens a new season.
+_Avoid_: Block, cycle
+
+**Skill run**:
+The week's shorter run, which carries the strides, hills, tempo or intervals.
+_Avoid_: Speed session, workout
+
+**Boss**:
+A 5K race inside the season, in weeks 6 and 12. The only runs that move the 5K ladder.
+_Avoid_: Test, time trial
+
 ### Attendance
 
 **Skipped session**:

@@ -17,6 +17,7 @@ import {
   loadForReps,
   roundToIncrement,
 } from './progression.js';
+import { resolveSeasonRun } from './running.js';
 
 const LEG_MUSCLES = new Set(['quads', 'hamstrings', 'glutes', 'calves']);
 
@@ -413,8 +414,12 @@ export function resolveLiftSession(program, dayKey, ctxOrWeek, legacyHistoryFor)
   };
 }
 
-/** Resolve a run. `variant` is 'easy' | 'long'. */
-export function resolveRunSession(program, variant, runWeek) {
+/**
+ * Resolve a run. `variant` is 'easy' | 'long', and 'skill' in a running season
+ * (core/running.js), which also reads `position`: why the week is what it is.
+ */
+export function resolveRunSession(program, variant, runWeek, position) {
+  if (program.season) return resolveSeasonRun(program, variant, runWeek, position);
   const plan =
     program.runPlan.find((w) => w.week === runWeek) ?? program.runMaintenance;
   const spec = plan[variant] ?? program.runMaintenance[variant];
@@ -483,7 +488,7 @@ export function resolveSession(program, dayKey, ctx) {
     return resolveLiftSession(program, dayKey, ctx);
   }
   if (dayKey.startsWith('run:')) {
-    return resolveRunSession(program, dayKey.split(':')[1], ctx.runWeek);
+    return resolveRunSession(program, dayKey.split(':')[1], ctx.runWeek, ctx.runPosition);
   }
   if (dayKey === 'core') {
     return resolveCoreSession(program, ctx.coreCompleted);

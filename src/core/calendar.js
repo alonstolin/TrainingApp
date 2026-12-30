@@ -18,9 +18,25 @@
 import { addDays, dayOfWeek, daysBetween, trainingDate, startOfWeek } from './dates.js';
 import { deriveCursors, mesoState, thursdayRest } from './schedule.js';
 import { corePhaseFor } from './prescribe.js';
+import { isPlanRun, seasonSlotLabel, seasonPosition, forecastRun, runDaysOn, justRan } from './running.js';
+import { easyPaceSecPerKm } from './stats.js';
 
 const trackOf = (key) =>
   key.startsWith('lift:') ? 'lift' : key.startsWith('run:') ? 'run' : 'core';
+
+/** Stands in for the plan a logged run came from; its own record has the details. */
+const PLAIN_RUNS = { easy: { kind: 'time', minutes: 0 }, long: { kind: 'time', minutes: 0 } };
+
+/** A past day's slots, by the running days that applied then; none before the season began. */
+function pastSlots(program, slots, date) {
+  const { season } = program;
+  const days = runDaysOn(season, date);
+  const run = date < season.startedAt ? null : ['skill', 'long'].find((v) => days[v] === dayOfWeek(date));
+  return [...slots.filter((s) => trackOf(s.key) !== 'run'), ...(run ? [{ key: `run:${run}` }] : [])];
+}
+
+/** Seconds per km for the forecast when no recent easy run says better: 7:00. */
+const GUESSED_PACE = 420;
 
 /** Human labels for a slot key, without resolving the whole session. */
 export function slotLabel(program, key, ctx = {}) {
@@ -28,6 +44,7 @@ export function slotLabel(program, key, ctx = {}) {
     const day = program.liftDays[key.split(':')[1]];
     return { name: day?.name ?? key, short: day?.short ?? '?', focus: day?.focus ?? '' };
   }
+  if (program.season && key.startsWith('run:')) return seasonSlotLabel(program, key, ctx.runWeek, ctx.position);
   if (key === 'run:long') {
     const wk = program.runPlan.find((w) => w.week === ctx.runWeek);
     const spec = wk?.long ?? program.runMaintenance.long;
@@ -40,6 +57,8 @@ export function slotLabel(program, key, ctx = {}) {
     const target = spec.kind === 'time' ? `${spec.minutes} min` : `${spec.km} km`;
     return { name: 'Easy Run', short: 'Easy', focus: target, target, isDown: !!wk?.down };
   }
+  // From a season that is no longer the one followed.
+  if (key === 'run:skill') return { name: 'Skill Run', short: 'Skill', focus: '' };
   if (key === 'core') {
     const phase = corePhaseFor(program, ctx.coreCompleted ?? 0);
     return { name: `Core — Phase ${phase.phase}`, short: 'Core', focus: phase.name, phase: phase.phase };
@@ -82,7 +101,7 @@ export function buildCalendar(state, program, range) {
     .map((s) => s.date)
     .sort();
   const completedLongDates = (state.sessions ?? [])
-    .filter((s) => s.status === 'completed' && s.kind === 'run' && s.variant === 'long')
+    .filter((s) => s.status === 'completed' && s.kind === 'run' && s.variant === 'long' && isPlanRun(s, program))
     .map((s) => s.date)
     .sort();
   const sim = {
@@ -91,6 +110,12 @@ export function buildCalendar(state, program, range) {
     longRunDates: completedLongDates,
     coreCompleted: cursors.core.completed,
   };
+  // A season can step back or wait, so its week is not a count: each planned
+  // run joins the log as if done, and the engine says what comes next.
+  const simRuns = [...(state.sessions ?? [])];
+  const pace = easyPaceSecPerKm(simRuns, today) ?? GUESSED_PACE;
+  const runPositionOn = (date) =>
+    program.season ? seasonPosition(simRuns, program, date) : { week: sim.longRunDates.length + 1 };
   const mesoOn = (date) =>
     mesoState(program, { liftDates: sim.liftDates, longRunDates: sim.longRunDates, date, meta: state.meta });
 
@@ -121,7 +146,7 @@ export function buildCalendar(state, program, range) {
 
     // ---- facts: everything actually logged on this date
     for (const s of actual) {
-      const label = slotLabel(program, s.dayKey ?? s.kind, {
+      const label = slotLabel(isPlanRun(s, program) ? program : { ...program, season: null, runPlan: [], runMaintenance: PLAIN_RUNS }, s.dayKey ?? s.kind, {
         runWeek: s.programRef?.runWeek,
         coreCompleted: 0,
       });
@@ -147,8 +172,8 @@ export function buildCalendar(state, program, range) {
       // faintly rather than hidden — the cursor already moved on, but seeing the
       // gap is the point of looking back at a calendar.
       const doneTracks = actual.map((s) => s.kind);
-      for (const slot of slots) {
-        if (slot.optional) continue;
+      for (const slot of program.season ? pastSlots(program, slots, date) : slots) {
+        if (slot.optional || justRan(simRuns, program, slot.key, date)) continue;
         const track = trackOf(slot.key);
         const idx = doneTracks.indexOf(track);
         if (idx >= 0) {
@@ -171,6 +196,7 @@ export function buildCalendar(state, program, range) {
       const budget = isToday ? settledToday.map((s) => s.kind) : [];
 
       for (const slot of slots) {
+        if (justRan(simRuns, program, slot.key, date)) continue;
         const track = trackOf(slot.key);
 
         if (isToday) {
@@ -184,8 +210,9 @@ export function buildCalendar(state, program, range) {
         // Optional slots never advance the simulation — taking the bonus day must
         // not shift the rest of the plan.
         if (slot.optional) {
-          const runWeek = sim.longRunDates.length + 1;
-          const label = slotLabel(program, slot.key, { runWeek, coreCompleted: sim.coreCompleted });
+          const position = runPositionOn(date);
+          const runWeek = position.week;
+          const label = slotLabel(program, slot.key, { runWeek, position, coreCompleted: sim.coreCompleted });
           // The bonus day only exists in probe weeks; Thursday reads as rest in
           // the test week and once the long run is ≥ 8 km (SYNTHESIS §3.5, §5.5).
           const m = mesoOn(date);
@@ -196,7 +223,7 @@ export function buildCalendar(state, program, range) {
             status: 'projected', track, key: slot.key, optional: true,
             name: label.name, short: label.short, detail: restDefault ? 'rest by default' : label.focus, projected: true,
             restByDefault: restDefault,
-            ...(track === 'run' ? { runWeek } : {}),
+            ...(track === 'run' ? { runWeek, position } : {}),
           });
           continue;
         }
@@ -212,8 +239,10 @@ export function buildCalendar(state, program, range) {
           sim.liftPos++;
           sim.liftDates = [...sim.liftDates, date];
         } else if (track === 'run') {
-          ctx = { runWeek: sim.longRunDates.length + 1 };
-          extra = { runWeek: ctx.runWeek };
+          const position = runPositionOn(date);
+          ctx = { runWeek: position.week, position };
+          extra = ctx;
+          if (program.season) simRuns.push(forecastRun(program, key.split(':')[1], position, date, pace));
           if (key === 'run:long') sim.longRunDates = [...sim.longRunDates, date];
         } else {
           ctx = { coreCompleted: sim.coreCompleted };
@@ -231,6 +260,7 @@ export function buildCalendar(state, program, range) {
           projected: true,
           ...extra,
           ...(label.isGoal ? { isGoal: true } : {}),
+          ...(label.isBoss ? { isBoss: true } : {}),
           ...(label.isDown ? { isDown: true } : {}),
         });
       }
@@ -273,6 +303,13 @@ export function projectGoalDate(state, program, today = trainingDate()) {
     }
   }
   return null;
+}
+
+/** The date the next boss run lands on if the season is followed from here, or null. */
+export function projectNextBoss(state, program, today = trainingDate()) {
+  const days = buildCalendar(state, program, { from: today, to: addDays(today, 120), today, includeOptional: false });
+  const day = days.find((d) => d.entries.some((e) => e.projected && e.isBoss));
+  return day ? { date: day.date, weeksAway: Math.ceil(daysBetween(today, day.date) / 7) } : null;
 }
 
 /** The fixed weekly rhythm, for the "your week" summary. */

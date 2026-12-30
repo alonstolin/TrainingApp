@@ -297,7 +297,7 @@ export default function mountSettings(root) {
       el(
         'div.stack',
         null,
-        el('div.section-label', { text: following ? 'Old program and 10K plan' : 'Program' }),
+        el('div.section-label', { text: store.runSeason() ? 'Old program' : following ? 'Old program and 10K plan' : 'Program' }),
         el(
           'div.card',
           null,

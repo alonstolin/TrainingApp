@@ -13,7 +13,7 @@
  */
 
 // <<<GENERATED-VERSION-START>>>
-const VERSION = '2026.12.27-3cc244e7';
+const VERSION = '2026.12.30-a0448b1b';
 // <<<GENERATED-VERSION-END>>>
 
 const CACHE = `training-${VERSION}`;
@@ -65,6 +65,7 @@ const PRECACHE = [
   './src/core/prescribe.js',
   './src/core/progression.js',
   './src/core/routes.js',
+  './src/core/running.js',
   './src/core/schedule.js',
   './src/core/schema.js',
   './src/core/stats.js',
@@ -77,6 +78,7 @@ const PRECACHE = [
   './src/program/index.js',
   './src/program/program.v1.js',
   './src/program/program.v3.js',
+  './src/program/running.js',
   './src/router.js',
   './src/ui/chart.js',
   './src/ui/chrome.js',
@@ -95,6 +97,7 @@ const PRECACHE = [
   './src/ui/screens/programs.js',
   './src/ui/screens/progress.js',
   './src/ui/screens/routes.js',
+  './src/ui/screens/running.js',
   './src/ui/screens/session.js',
   './src/ui/screens/settings.js',
   './src/ui/screens/today.js',
