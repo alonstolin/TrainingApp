@@ -101,7 +101,7 @@ export async function createMap(container, o = {}) {
   const routeLine = L.polyline([], { className: 'route-line', color: '#8ab4ff', weight: 4, opacity: 0.9, dashArray: '8 8', lineCap: 'round' }).addTo(map);
   const trackLine = L.polyline([], { className: 'track-line', color: '#5ee3a0', weight: 4, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
   const accuracy = L.circle([0, 0], { radius: 0, color: '#ffffff', weight: 1, opacity: 0.35, fillOpacity: 0.08 });
-  const dot = L.circleMarker([0, 0], { radius: 7, color: '#0d0d0d', weight: 2, fillColor: '#ffffff', fillOpacity: 1 });
+  const dot = L.circleMarker([0, 0], { radius: 7, color: '#130a33', weight: 2, fillColor: '#ffffff', fillOpacity: 1 });
   const markers = L.layerGroup().addTo(map);
 
   let follow = !!o.follow;

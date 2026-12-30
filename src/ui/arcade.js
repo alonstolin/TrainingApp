@@ -4,7 +4,7 @@ import { el, onTap, fmtWeight, fmtSets } from './dom.js';
 import { openSheet } from './sheet.js';
 import { stepper } from './stepper.js';
 import { toast } from './toast.js';
-import { rankBadge, rankColour, ghostSprite } from './sprites.js';
+import { rankBadge, rankColour, rankGlow, ghostSprite } from './sprites.js';
 import * as store from '../data/store.js';
 import { RANKS, programLifts, overallRank, suggestGoal, bestOf, race, workoutFeats } from '../core/ranks.js';
 import { activeLog } from '../core/plans.js';
@@ -47,7 +47,7 @@ export function rankPanel() {
   const open = () => navigate('/ranks');
   if (!overall) {
     return onTap(
-      el('button.rankpanel', { type: 'button', dataset: { rankPanel: '' } },
+      el('button.rankpanel', { type: 'button', dataset: { rankPanel: '' }, style: rankGlow('Iron', 94) },
         rankBadge('Iron', 72),
         el('span.grow', null,
           el('span.rankpanel-name', { text: 'No rank yet' }),
@@ -60,7 +60,7 @@ export function rankPanel() {
   const { closest } = overall;
   const name = RANKS[overall.rank];
   return onTap(
-    el('button.rankpanel', { type: 'button', dataset: { rankPanel: '' }, style: { borderColor: rankColour(name) } },
+    el('button.rankpanel', { type: 'button', dataset: { rankPanel: '' }, style: rankGlow(name, 94) },
       rankBadge(name, 72),
       el('span.grow', null,
         el('span.rankpanel-name', { text: name, style: { color: rankColour(name) } }),
@@ -206,7 +206,7 @@ export function stageClear(rerender) {
     ),
     ...ups.map((l) => {
       const name = RANKS[l.rank.rank];
-      return el('div.rankup', { style: { borderColor: rankColour(name) } },
+      return el('div.rankup', { style: rankGlow(name, 158, 'bottom') },
         rankBadge(name, 96),
         el('div.rankup-title', { text: l.rank.next ? `Rank up: ${name}` : 'Goal reached: Legend!', style: { color: rankColour(name) } }),
         el('div', { text: l.name }),

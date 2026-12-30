@@ -5,7 +5,7 @@ import * as store from '../../data/store.js';
 import { currentLifts, blocks, goalSheet, ladderSheet, unranked } from '../arcade.js';
 import { RANKS, overallRank } from '../../core/ranks.js';
 import { needsMachine } from '../../core/plans.js';
-import { rankBadge, rankColour } from '../sprites.js';
+import { rankBadge, rankColour, rankGlow } from '../sprites.js';
 import { machineThumb } from '../machines.js';
 import { navigate } from '../../router.js';
 
@@ -20,7 +20,7 @@ function liftRow(lift) {
         ? `${lift.rank.next.name} at ${fmtWeight(lift.rank.next.weightKg)} ${lift.unit}`
         : 'Goal reached';
   return onTap(
-    el('button.liftrow', { type: 'button', dataset: { lift: lift.key } },
+    el('button.liftrow', { type: 'button', dataset: { lift: lift.key }, style: name ? rankGlow(name, 78) : {} },
       name ? rankBadge(name, 56) : machineThumb(store.machineById(lift.machineId), { size: 48 }),
       el('span.grow', null,
         el('span.listitem-title', { text: lift.name }),

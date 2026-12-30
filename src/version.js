@@ -1,2 +1,2 @@
 /** Stamped by tools/gen-sw-manifest.mjs. Keep in sync with the VERSION in sw.js. */
-export const APP_VERSION = '2026.12.30-95d9c996';
+export const APP_VERSION = '2026.12.30-3fe1cdee';

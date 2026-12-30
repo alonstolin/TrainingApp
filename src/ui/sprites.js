@@ -42,18 +42,24 @@ const WINGS = { 5: 'll..........', 6: 'llll........', 7: 'lllll.......', 8: '.ll
 
 // colours: [middle, dark, light]
 const BADGES = {
-  Iron: { colours: ['#8b919b', '#5b606a', '#b9bec7'], emblem: 'bar' },
-  Bronze: { colours: ['#c4763a', '#7e4519', '#eaa56f'], emblem: 'chevron' },
-  Silver: { colours: ['#aab6c4', '#6d7988', '#e6edf5'], emblem: 'chevrons' },
-  Gold: { colours: ['#f5b921', '#9c6c08', '#ffe27a'], emblem: 'star' },
-  Platinum: { colours: ['#2fb8a6', '#14695f', '#8df0e2'], emblem: 'star', wings: true },
-  Diamond: { colours: ['#3f93f5', '#1a4f9c', '#a5d2ff'], emblem: 'gem', wings: true },
-  Master: { colours: ['#9a5cf0', '#54279c', '#d3b2ff'], emblem: 'gem', crown: true },
-  Legend: { colours: ['#f0405f', '#8c1730', '#ff9fb0'], emblem: 'star', crown: true, wings: true },
+  Iron: { colours: ['#7d93c4', '#46598c', '#c0d2ff'], emblem: 'bar' },
+  Bronze: { colours: ['#e8823a', '#94481a', '#ffb67a'], emblem: 'chevron' },
+  Silver: { colours: ['#b4c6e6', '#6c80ab', '#f0f6ff'], emblem: 'chevrons' },
+  Gold: { colours: ['#ffc21f', '#a86c00', '#ffe676'], emblem: 'star' },
+  Platinum: { colours: ['#22d3bb', '#0f7a6c', '#8ffbec'], emblem: 'star', wings: true },
+  Diamond: { colours: ['#3d9bff', '#1a52b8', '#a8d6ff'], emblem: 'gem', wings: true },
+  Master: { colours: ['#ad62ff', '#5e27b8', '#dcbcff'], emblem: 'gem', crown: true },
+  Legend: { colours: ['#ff3f68', '#9c1638', '#ffa3b6'], emblem: 'star', crown: true, wings: true },
 };
 
 /** The rank's light colour, for its name and its progress bar. */
 export const rankColour = (name) => BADGES[name].colours[2];
+
+/** A panel in the rank's colours: a solid block behind the badge, `edge` long, then the plain panel. */
+export const rankGlow = (name, edge, to = 'right') => ({
+  borderColor: BADGES[name].colours[0],
+  background: `linear-gradient(to ${to}, ${BADGES[name].colours[1]} ${edge}px, var(--surface-2) ${edge}px)`,
+});
 
 export function rankBadge(name, size) {
   const { colours: [m, d, l], emblem, crown, wings } = BADGES[name];
@@ -63,7 +69,7 @@ export function rankBadge(name, size) {
     const winged = wings && WINGS[y] ? over(WINGS[y], shield) : shield;
     return crown ? over(winged, CROWN[y]) : winged;
   });
-  return sprite(mirror(rows), { o: d, d, m, l, w: '#fff', y: '#ffd23f' }, size, `${name} rank`);
+  return sprite(mirror(rows), { o: '#130a33', d, m, l, w: '#fff', y: '#ffd23f' }, size, `${name} rank`);
 }
 
 const LIFTER = mirror([
@@ -72,7 +78,7 @@ const LIFTER = mirror([
   '.......pppp.', '.......ppp..', '.......pp...', '.......ff...', '.......ff...', '......www...',
 ]);
 export const lifter = (size) =>
-  sprite(LIFTER, { k: '#e5484d', g: '#aab6c4', f: '#e0a070', h: '#4a2c1a', e: '#141414', b: '#3987e5', y: '#ffd23f', p: '#4a5a86', w: '#fff' }, size);
+  sprite(LIFTER, { k: '#ff4058', g: '#d5e0f5', f: '#e0a070', h: '#4a2c1a', e: '#141414', b: '#2f8bff', y: '#ffd23f', p: '#35e0f0', w: '#fff' }, size);
 
 const GHOST = mirror(['...gg', '.gggg', '.gkkg', '.gkkg', 'ggggg', 'ggggg', 'ggggg', 'gg.gg', 'g...g']);
-export const ghostSprite = (size) => sprite(GHOST, { g: '#a9c7ff', k: '#0d0d0d' }, size);
+export const ghostSprite = (size) => sprite(GHOST, { g: '#7ff0ff', k: '#130a33' }, size);
