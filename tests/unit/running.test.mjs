@@ -382,6 +382,8 @@ test('starting the season again does not clear a painful run', () => {
   const hurt = [run('2027-02-13', 'long', 6, 5, { pain: 'yes' })];
   assert.equal(seasonPosition(hurt, withSeason(program, again), '2027-02-15').easyOnly, true);
   assert.equal(seasonPosition(hurt, withSeason(program, again), '2027-03-20').easyOnly, false);
+  const first = { ...run('2027-02-20', 'long', 1, 4), programRef: { runSeason: 'season-2', runWeek: 1 } };
+  assert.equal(seasonPosition([...hurt, first], withSeason(program, again), '2027-02-21').week, 1, 'unanswered, so week 1 repeats');
   const open = [run('2027-02-13', 'long', 6, 5)];
   assert.equal(painQuestion(open, again, '2027-02-15'), open[0]);
 });

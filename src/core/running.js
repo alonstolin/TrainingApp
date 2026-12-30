@@ -119,13 +119,14 @@ export function seasonPosition(sessions, program, today = trainingDate()) {
   // a recent answer from the season before still holds.
   const answered = runs.some((s) => s.run?.painNext != null);
   const recent = completedRuns(sessions).sort(newestFirst).filter((s) => daysBetween(s.date, today) < LONG_GAP_DAYS);
-  const pain = hurtAsOf(answered ? runs : recent);
+  const answers = answered ? runs : recent;
+  const pain = hurtAsOf(answers);
 
   const last = longs[0];
   const at = runs.indexOf(last);
   let week = last ? weekOf(last) : 1;
   const cameUpShort = !!last && isBossWeek(week) && !beaten.has(week);
-  const repeats = !!last && (last.run?.painNext === 'yes' || (pain && last.run?.painNext == null && hurtAsOf(runs.slice(at + 1))));
+  const repeats = !!last && (last.run?.painNext === 'yes' || (pain && last.run?.painNext == null && hurtAsOf(answers.slice(answers.indexOf(last) + 1))));
   if (last && !cameUpShort && !repeats) week++;
 
   // Breaks since that long run, the one up to today included.
