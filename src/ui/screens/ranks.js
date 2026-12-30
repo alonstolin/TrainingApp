@@ -2,15 +2,16 @@
 
 import { el, onTap, append, fmtWeight } from '../dom.js';
 import * as store from '../../data/store.js';
-import { currentLifts, blocks, goalSheet, ladderSheet } from '../arcade.js';
+import { currentLifts, blocks, goalSheet, ladderSheet, unranked } from '../arcade.js';
 import { RANKS, overallRank } from '../../core/ranks.js';
+import { needsMachine } from '../../core/plans.js';
 import { rankBadge, rankColour } from '../sprites.js';
 import { machineThumb } from '../machines.js';
 import { navigate } from '../../router.js';
 
 function liftRow(lift) {
   const name = lift.rank ? RANKS[lift.rank.rank] : null;
-  const machine = lift.machineId ? store.machineName(lift.machineId) : null;
+  const where = lift.machineId ? store.machineName(lift.machineId) : needsMachine(lift.exerciseId) && lift.gymId ? store.gymName(lift.gymId) : null;
   const status = !lift.goal
     ? 'Set a goal'
     : !lift.rank
@@ -23,7 +24,7 @@ function liftRow(lift) {
       name ? rankBadge(name, 56) : machineThumb(store.machineById(lift.machineId), { size: 48 }),
       el('span.grow', null,
         el('span.listitem-title', { text: lift.name }),
-        machine ? el('span.xs.muted', { text: machine }) : null,
+        where ? el('span.xs.muted', { text: where }) : null,
         lift.rank ? blocks(lift.rank.progress, rankColour(name)) : null,
         el('span.row-between.small', null,
           el('span', { text: status, class: lift.goal ? 'muted' : 'gain' }),
@@ -46,7 +47,7 @@ export default function mountRanks(root) {
       onTap(el('button.btn.btn--sm.btn--ghost', { type: 'button', text: '‹ Today' }), () => navigate('/')),
       el('header.page-head', { style: { marginTop: '0.75rem' } },
         el('h1.page-title', { text: 'Ranks' }),
-        el('div.page-sub', { text: overall ? `Overall: ${RANKS[overall.rank]}, the average of your ranked lifts` : 'Pick a goal weight for a lift and climb to it.' }),
+        el('div.page-sub', { text: overall ? `Overall: ${RANKS[overall.rank]}, the average of your ranked lifts` : unranked(lifts) }),
       ),
       lifts.length
         ? el('section.stack', { dataset: { ranks: 'strength' } }, el('div.section-label', { text: 'Strength', style: { margin: '0' } }), ...lifts.map(liftRow))

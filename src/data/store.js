@@ -849,7 +849,7 @@ export function setStrengthGoal(key, goal) {
 function moveGoal(exerciseId, from, to) {
   const goals = state.meta.strengthGoals ?? {};
   const [old, now] = [liftKey(exerciseId, from), liftKey(exerciseId, to)];
-  if (!goals[old] || goals[now] || state.index.get(exerciseId)?.some((r) => liftKey(exerciseId, r) === old)) return;
+  if (!goals[old] || goals[now] || state.index.get(exerciseId)?.some((r) => r.logId != null && liftKey(exerciseId, r) === old)) return;
   const { [old]: goal, ...others } = goals;
   setMeta({ strengthGoals: { ...others, [now]: goal } });
 }

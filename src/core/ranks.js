@@ -134,17 +134,17 @@ export const suggestGoal = (best, increment) => tidy(best + Math.max(2, Math.cei
 
 /**
  * The time to beat on this line. The last full week, because a light week would
- * be too easy, and not one that fell short of the rep range, because the
+ * be too easy, and rather not one that fell short of the rep range, because the
  * program goes back to the weight before it.
  */
 export function ghostOf(rows, session, entry, repMin) {
   const at = rows.findIndex((r) => r.sessionId === session.id);
   const past = rows.slice(at + 1).filter(
     // A workout can hold the exercise twice, and must not race itself.
-    (r) => r.sessionId !== session.id && r.logId === session.programRef.logId && r.slotKey === entry.slotKey && doneSets(r.sets).length &&
+    (r) => r.sessionId !== session.id && !r.light && r.logId === session.programRef.logId && r.slotKey === entry.slotKey && doneSets(r.sets).length &&
       sameLoad(entry.exerciseId, r, { machineId: entry.machineId, gymId: session.gymId }),
   );
-  return past.find((r) => !r.light && doneSets(r.sets).some((s) => s.reps >= repMin)) ?? past[0] ?? null;
+  return past.find((r) => doneSets(r.sets).some((s) => s.reps >= repMin)) ?? past[0] ?? null;
 }
 
 /**
@@ -175,7 +175,8 @@ export function race(index, program, session, entry) {
   const repMin = repMinOf(program, entry.slotKey);
   const ghost = ghostOf(index.get(entry.exerciseId) ?? [], session, entry, repMin);
   if (!ghost) return null;
-  const planned = slotOf(program, entry.slotKey)?.weeks[session.programRef.week - 1]?.sets ?? doneSets(ghost.sets).length;
+  const line = session.prescriptionSnapshot?.entries?.[session.entries.indexOf(entry)];
+  const planned = line?.plannedSets?.length ?? doneSets(ghost.sets).length;
   const enough = doneSets(entry.sets).length >= planned;
   return { ghost: { date: ghost.date, sets: doneSets(ghost.sets) }, result: enough ? raceResult(entry.sets, ghost.sets, repMin) : null };
 }

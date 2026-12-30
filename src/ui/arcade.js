@@ -33,6 +33,14 @@ const kgFor = (weightKg, reps, unit) => `${fmtWeight(weightKg)} ${unit} × ${rep
 // Today
 // ---------------------------------------------------------------------------
 
+/** What it takes to get a first rank. */
+export const unranked = (lifts) =>
+  lifts.some((l) => l.goal)
+    ? 'Your goals are set. A full week’s set at a goal’s reps starts your climb.'
+    : lifts.length
+      ? 'Set a goal weight for a lift to start climbing.'
+      : 'Finish a workout, then set your goal weights.';
+
 export function rankPanel() {
   const lifts = currentLifts();
   const overall = overallRank(lifts);
@@ -43,7 +51,7 @@ export function rankPanel() {
         rankBadge('Iron', 72),
         el('span.grow', null,
           el('span.rankpanel-name', { text: 'No rank yet' }),
-          el('span.small.muted', { text: lifts.length ? 'Set a goal weight for a lift to start climbing.' : 'Finish a workout, then set your goal weights.' }),
+          el('span.small.muted', { text: unranked(lifts) }),
         ),
       ),
       open,
@@ -147,7 +155,7 @@ export function ghostPanel(session, entry, last) {
   return el('div.ghost', { dataset: { ghost: r.result ?? 'racing' } },
     last,
     el('div.row', null, ghostSprite(24), el('span.ghost-title.grow', { text: `Your ghost · ${formatRelativeDate(r.ghost.date, session.date)}` }), el('span.ghost-news', { text: news })),
-    ...r.ghost.sets.flatMap((s, i) => [row('ghost', s), row('you', mine[i])]),
+    ...Array.from({ length: Math.max(r.ghost.sets.length, mine.length) }, (_, i) => [row('ghost', r.ghost.sets[i]), row('you', mine[i])]).flat(),
   );
 }
 
