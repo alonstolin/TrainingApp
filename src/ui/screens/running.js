@@ -4,6 +4,7 @@ import { el, onTap, append, scrollTop } from '../dom.js';
 import { toast } from '../toast.js';
 import * as store from '../../data/store.js';
 import { withSeason, validRunDays } from '../../core/running.js';
+import { activeLog } from '../../core/plans.js';
 import { CURRENT_PROGRAM } from '../../program/index.js';
 import { navigate } from '../../router.js';
 
@@ -120,6 +121,14 @@ export default function mountRunning(root) {
     );
   };
 
+  // The original program runs its own 10K plan. Setting up here would replace a
+  // season that is only waiting for a program to go beside.
+  const unavailable = () =>
+    el('div.stack', { dataset: { runningUnavailable: '' } },
+      el('p.small.muted', { text: 'The running program goes beside one of the programs you loaded. Follow one of them and it is here, at the week you left it.' }),
+      onTap(el('button.btn.btn--primary.btn--block', { type: 'button', text: 'Choose a program' }), () => navigate('/programs')),
+    );
+
   const render = () => {
     const season = store.runSeason();
     screen.textContent = '';
@@ -128,7 +137,7 @@ export default function mountRunning(root) {
         onTap(el('button.btn.btn--sm.btn--ghost', { type: 'button', text: '‹ Today' }), () => navigate('/')),
         el('h1.page-title', { text: 'Running program', style: { marginTop: '0.75rem' } }),
       ),
-      season && !restarting ? overview(season) : setup(),
+      !activeLog(store.getState().meta) ? unavailable() : season && !restarting ? overview(season) : setup(),
     ]);
   };
   render();

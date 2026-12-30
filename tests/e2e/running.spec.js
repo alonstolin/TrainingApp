@@ -73,6 +73,16 @@ test('pain the next morning turns the skill run into an easy one', async ({ page
   await expect(page.locator('[data-run-card]')).toContainText('Week 6');
 });
 
+test('with the original program active, the season waits and cannot be overwritten', async ({ page }) => {
+  await setUp(page, MONDAY);
+  await read(page, (store) => store.setMeta({ activeLogId: null }));
+  await page.goto('./#/running');
+  await expect(page.locator('[data-running-unavailable]')).toBeVisible();
+  await expect(page.locator('button', { hasText: 'Start the season' })).toHaveCount(0);
+  await page.locator('button', { hasText: 'Choose a program' }).click();
+  await expect(page.locator('[data-program="alpha"]')).toBeVisible();
+});
+
 test('a run can still be picked for any day once the lifting program is finished', async ({ page }) => {
   await setUp(page, MONDAY);
   await read(page, async (store) => {
