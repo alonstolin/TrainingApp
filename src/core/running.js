@@ -267,20 +267,28 @@ export function resolveSeasonRun(program, variant, week, position = {}) {
   };
 }
 
+/** Whether a season run stayed inside its target, with a little room. */
+function keptTarget(prescription, run) {
+  const { target, runSeason } = prescription ?? {};
+  if (!runSeason || !target) return false;
+  return target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
+}
+
 /**
  * The load warnings that say something the season has not allowed for. After a
  * light week the next one always looks like a jump, and a planned step can pass
  * 10% by a little. Anything else, the optional run included, or a run past its target, still warns.
  */
-export function seasonWarnings(warnings, prescription, run, { priorInjury = false } = {}) {
-  const { target, runSeason, runWeek, isWalkRun, variant } = prescription ?? {};
-  if (!runSeason || !target || variant === 'easy') return warnings;
-  const kept = target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
-  if (!kept) return warnings;
+export function seasonWarnings(warnings, prescription, run, { priorInjury = false, sessions = [], date = null } = {}) {
+  if (prescription?.variant === 'easy' || !keptTarget(prescription, run)) return warnings;
   // With a previous lower-limb injury, 10% is a stop and gets no extra room.
-  const room = priorInjury ? 0 : runWeek === 1 || isWalkRun ? FIRST_STEPS_ROOM : PACE_ROOM;
-  const spikes = warnings.filter((w) => w.kind === 'spike' && w.ratio > room);
-  return spikes.length ? warnings : [];
+  const room = priorInjury ? 0 : prescription.runWeek === 1 || prescription.isWalkRun ? FIRST_STEPS_ROOM : PACE_ROOM;
+  if (warnings.some((w) => w.kind === 'spike' && w.ratio > room)) return warnings;
+  // The plan explains the week only while everything run in it was the plan.
+  const extra = completedRuns(sessions).some(
+    (s) => startOfWeek(s.date) === startOfWeek(date) && (s.variant === 'easy' || !keptTarget(s.prescriptionSnapshot, s.run)),
+  );
+  return extra ? warnings.filter((w) => w.kind === 'weekly') : [];
 }
 
 /** The last run, when its next-morning pain question is still open. */

@@ -570,7 +570,7 @@ for (const r of runs) {
   // Tuesday run be blamed for the Saturday long run that had not happened yet.
   const asOf = sessions.filter((x) => x.date <= r.date);
   const load = runLoadWarnings(asOf, { km: r.km, date: r.date, sessionId: r.sessionId }, { today: r.date, priorInjury: meta.priorLowerLimbInjury === true });
-  const warn = seasonWarnings(load, s?.prescriptionSnapshot, s?.run ?? {}, { priorInjury: meta.priorLowerLimbInjury === true });
+  const warn = seasonWarnings(load, s?.prescriptionSnapshot, s?.run ?? {}, { priorInjury: meta.priorLowerLimbInjury === true, sessions: asOf, date: r.date });
   runRows.push([
     r.date,
     r.variant,

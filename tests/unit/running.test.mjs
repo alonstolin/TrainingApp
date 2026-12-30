@@ -404,6 +404,15 @@ test('one undone run is missed once, also when the long run moved', () => {
   assert.deepEqual(missed, ['2027-01-12']);
 });
 
+test('a planned run warns about the week when something extra was run in it', () => {
+  const weekly = [{ kind: 'weekly', ratio: 1.5 }];
+  const long = [weekly, resolveSeasonRun(S, 'long', 5), { distanceKm: 5, durationSec: 39 * 60 }];
+  const planned = { ...run('2027-02-02', 'skill', 5, 3, { sec: 32 * 60 }), prescriptionSnapshot: resolveSeasonRun(S, 'skill', 5) };
+  assert.deepEqual(seasonWarnings(...long, { sessions: [planned], date: '2027-02-06' }), []);
+  assert.deepEqual(seasonWarnings(...long, { sessions: [planned, run('2027-02-04', 'easy', 5, 4)], date: '2027-02-06' }), weekly);
+  assert.deepEqual(seasonWarnings(...long, { sessions: [run('2027-01-28', 'easy', 5, 4)], date: '2027-02-06' }), []);
+});
+
 test('the optional run is still counted against the weekly 30%', () => {
   const extra = resolveSeasonRun(S, 'easy', 5);
   assert.equal(seasonWarnings([{ kind: 'weekly', ratio: 2 }], extra, { distanceKm: 3, durationSec: 20 * 60 }).length, 1);
