@@ -94,8 +94,9 @@ export function programLifts(index, log, program, goals = {}) {
     for (const key of new Set(rows.map((r) => liftKey(exerciseId, r)))) {
       const own = rows.filter((x) => liftKey(exerciseId, x) === key);
       const here = own.find((x) => x.logId === log.id);
-      // Another program's line keys mean nothing in this one.
-      const slot = here ? slotOf(program, here.slotKey) : servedOn(exerciseId);
+      // The program's own line first, so an extra line added one day changes no
+      // rep count. Another program's line keys mean nothing in this one.
+      const slot = servedOn(exerciseId) ?? (here ? slotOf(program, here.slotKey) : null);
       if (!here && !slot) continue;
       const r = here ?? own[0];
       const goal = goals[key] ?? null;
@@ -156,7 +157,8 @@ export function ghostOf(rows, session, entry, repMin) {
  * many sets as both have, best first, because the program can ask for more or fewer than last time.
  */
 export function raceResult(sets, ghostSets, repMin, planned = Infinity) {
-  const [mine, theirs] = [sets, ghostSets].map((list) => doneSets(list).slice(0, planned));
+  const mine = doneSets(sets).slice(0, planned);
+  const theirs = doneSets(ghostSets);
   const [a, b] = [bestWeight(mine, repMin), bestWeight(theirs, repMin)];
   if (a !== b && (a == null || b == null)) return a == null ? 'behind' : 'beaten';
   if (a !== b) return a > b ? 'beaten' : 'behind';
