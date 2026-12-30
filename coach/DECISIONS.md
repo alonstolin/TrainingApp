@@ -27,6 +27,7 @@ in the original program.
   target, since light weeks make the next look like a jump. The 10% one gives
   such a run room for a quicker day (15%; 30% in week 1 and the walk weeks).
 - **One of each run a week:** a long run done on another day fills that week's.
+  A skill run is dropped the day after a long run, not moved.
 - **Ladders:** 5 km time from races only, Legend at 27:30; and the weekly long
   run up to 10 km, credited only up to 110% of the 30-day longest. Attendance
   and extra kilometres earn nothing.

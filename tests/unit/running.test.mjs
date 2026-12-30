@@ -374,24 +374,17 @@ test('merging a backup into a new phone brings the season along; a season on the
   assert.equal(mergeMeta(here, DEFAULT_META, []).runSeason.id, 'here');
 });
 
-test('a long run done on the skill day leaves the skill run for the long day', () => {
-  const swapped = { sessions: [run('2027-01-12', 'long', 1, 4.4)], meta: {} };
-  const runsOf = (today) => buildCalendar(swapped, S, { from: '2027-01-13', to: '2027-01-19', today })
-    .flatMap((d) => d.entries.filter((e) => e.track === 'run' && !e.optional).map((e) => [d.date, e.key]));
-  assert.deepEqual(runsOf('2027-01-13'), [['2027-01-16', 'run:skill'], ['2027-01-19', 'run:skill']]);
-  const sat = resolveToday(swapped, S, '2027-01-16');
-  assert.deepEqual([sat.primary, ...sat.also].filter((c) => c?.track === 'run').map((c) => c.key), ['run:skill']);
+test('no skill run the morning after a long run done late', () => {
+  const skillOn = (longDate) => {
+    const t = resolveToday({ sessions: [run(longDate, 'long', 1, 4.4)], meta: {} }, S, '2027-01-12');
+    return [t.primary, ...t.also].some((c) => c?.key === 'run:skill');
+  };
+  assert.equal(skillOn('2027-01-11'), false);
+  assert.equal(skillOn('2027-01-10'), true);
 });
 
-test('a run skipped on purpose is not offered again, and one undone run is missed once', () => {
-  const skip = { ...run('2027-01-12', 'skill', 1, 0), status: 'skipped' };
+test('one undone run is missed once, also when the long run moved', () => {
   const long = run('2027-01-14', 'long', 1, 4.4);
-  const sat = (sessions) => {
-    const t = resolveToday({ sessions, meta: {} }, S, '2027-01-16');
-    return [t.primary, ...t.also].filter((c) => c?.track === 'run').length;
-  };
-  assert.equal(sat([long]), 1);
-  assert.equal(sat([skip, long]), 0);
   const missed = buildCalendar({ sessions: [long], meta: {} }, S, { from: '2027-01-11', to: '2027-01-17', today: '2027-01-18' })
     .flatMap((d) => d.entries.filter((e) => e.track === 'run' && e.status === 'missed').map(() => d.date));
   assert.deepEqual(missed, ['2027-01-12']);

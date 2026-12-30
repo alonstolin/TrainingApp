@@ -11,7 +11,7 @@
  * schedule, the calendar and the run screen read both plans the same way.
  */
 
-import { addDays, daysBetween, startOfWeek, trainingDate } from './dates.js';
+import { daysBetween, startOfWeek, trainingDate } from './dates.js';
 import { SPIKE_LIMIT } from './progression.js';
 import {
   WARM_UP_WEEKS, SEASON_WEEKS, BETWEEN_SEASONS, AFTER_A_BREAK, EXTRA_RUN, painRun, SPEED_GOAL_SEC, DISTANCE_RUNGS,
@@ -173,38 +173,24 @@ export function forecastRun(program, variant, position, date, pace) {
 }
 
 /**
- * Whether the same kind of run is too recent for a slot on `date`: done in the
- * two days before, in any plan, or earlier that week. One a week is the plan,
- * whichever day it was done and whichever day it is set for now.
+ * A day's slots without the runs that come too soon. One skill run and one long
+ * run a week is the plan, whichever day they were done. The same kind rests two
+ * days, whatever plan it came from, and a skill run never follows a long run
+ * the next morning. A run that drops out is not moved: nothing piles up, and
+ * Today's list of other workouts still has it.
  */
-function justRan(sessions, season, key, date) {
-  return completedRuns(sessions).some((s) => {
-    const age = daysBetween(s.date, date);
-    if (s.variant !== key.split(':')[1] || age < 1) return false;
-    return age <= 2 || (s.programRef?.runSeason === season.id && startOfWeek(s.date) === startOfWeek(date));
-  });
-}
-
-/**
- * A day's slots with its runs checked against the log. When this week's run of
- * that kind is done, its day goes to the other kind if that one was displaced:
- * a long run done on the skill day leaves the skill run for the long day. A
- * past day (`past`) offers nothing, so there the run is only taken off.
- */
-export function openSlots(sessions, program, slots, date, { past = false } = {}) {
+export function openSlots(sessions, program, slots, date) {
   const { season } = program;
   if (!season) return slots;
-  return slots.flatMap((slot) => {
-    if (!slot.key.startsWith('run:') || !justRan(sessions, season, slot.key, date)) return [slot];
-    const other = { 'run:long': 'skill', 'run:skill': 'long' }[slot.key];
-    const monday = startOfWeek(date);
-    const skipped = sessions.some((s) => s.kind === 'run' && s.status === 'skipped' && s.variant === other && startOfWeek(s.date) === monday);
-    if (!other || past || skipped) return [];
-    const itsDay = (runDaysOn(season, date)[other] + 6) % 7;
-    const displaced = itsDay < daysBetween(monday, date) && addDays(monday, itsDay) >= season.startedAt;
-    const rested = !completedRuns(sessions).some((s) => s.date < date && daysBetween(s.date, date) < 2);
-    return displaced && rested && !justRan(sessions, season, `run:${other}`, date) ? [{ key: `run:${other}` }] : [];
-  });
+  const recent = completedRuns(sessions).filter((s) => s.date < date);
+  const tooSoon = (variant) =>
+    recent.some((s) => {
+      const age = daysBetween(s.date, date);
+      if (variant === 'skill' && s.variant === 'long' && age === 1) return true;
+      if (s.variant !== variant) return false;
+      return age <= 2 || (s.programRef?.runSeason === season.id && startOfWeek(s.date) === startOfWeek(date));
+    });
+  return slots.filter((slot) => !slot.key.startsWith('run:') || !tooSoon(slot.key.split(':')[1]));
 }
 
 /** The spec for one run of a week. */
