@@ -5,6 +5,8 @@ import { openSheet } from '../sheet.js';
 import { textSheet } from '../stepper.js';
 import { toast } from '../toast.js';
 import { begin, startAndGo, sessionCard, notices, resumeBlock, loggedToday, programsButton, routesFor } from '../todayparts.js';
+import { rankPanel, stageClear } from '../arcade.js';
+import { lifter } from '../sprites.js';
 import * as store from '../../data/store.js';
 import { CURRENT_PROGRAM } from '../../program/index.js';
 import { resolveToday, alternatives } from '../../core/schedule.js';
@@ -47,11 +49,16 @@ function workoutCard(session, { kicker }) {
   return el(
     'div.hero',
     { dataset: { workout: session.plan.workoutKey } },
-    el('div.hero-kicker', null,
-      el('span.eyebrow', { text: kicker }),
-      session.weekLabel ? el('span.pill.pill--deload', { text: session.weekLabel.toUpperCase() }) : null,
+    el('div.row-between', null,
+      el('div.grow', null,
+        el('div.hero-kicker', null,
+          el('span.eyebrow', { text: kicker }),
+          session.weekLabel ? el('span.pill.pill--deload', { text: session.weekLabel.toUpperCase() }) : null,
+        ),
+        el('div.hero-title', { text: session.name }),
+      ),
+      lifter(76),
     ),
-    el('div.hero-title', { text: session.name }),
     el('ul.stack', { style: { marginTop: '0.9rem', gap: '0.25rem' } },
       ...session.entries.map((e) =>
         el('li.row-between.small', null, el('span.truncate.grow', { text: e.name }), el('span.dim.num', { text: e.label })),
@@ -106,7 +113,7 @@ export function renderPlanToday(screen, rerender) {
   ]);
   const blocks = el('div.stack-lg');
   screen.appendChild(blocks);
-  append(blocks, notices(base));
+  append(blocks, [stageClear(rerender), rankPanel(), ...notices(base)]);
   if (open) blocks.appendChild(resumeBlock(open));
 
   // ---- the runs due today. The 10K plan is a track of its own.

@@ -13,7 +13,7 @@
  */
 
 // <<<GENERATED-VERSION-START>>>
-const VERSION = '2026.12.27-3cc244e7';
+const VERSION = '2026.12.30-2c285886';
 // <<<GENERATED-VERSION-END>>>
 
 const CACHE = `training-${VERSION}`;
@@ -49,6 +49,7 @@ async function tileResponse(req) {
 // <<<PRECACHE-START>>>
 const PRECACHE = [
   './',
+  './assets/fonts/jersey-10.woff2',
   './assets/icons/apple-touch-icon-180.png',
   './assets/icons/favicon.svg',
   './assets/icons/icon-192.png',
@@ -64,6 +65,7 @@ const PRECACHE = [
   './src/core/plans.js',
   './src/core/prescribe.js',
   './src/core/progression.js',
+  './src/core/ranks.js',
   './src/core/routes.js',
   './src/core/schedule.js',
   './src/core/schema.js',
@@ -78,6 +80,7 @@ const PRECACHE = [
   './src/program/program.v1.js',
   './src/program/program.v3.js',
   './src/router.js',
+  './src/ui/arcade.js',
   './src/ui/chart.js',
   './src/ui/chrome.js',
   './src/ui/dom.js',
@@ -94,16 +97,19 @@ const PRECACHE = [
   './src/ui/screens/plan-today.js',
   './src/ui/screens/programs.js',
   './src/ui/screens/progress.js',
+  './src/ui/screens/ranks.js',
   './src/ui/screens/routes.js',
   './src/ui/screens/session.js',
   './src/ui/screens/settings.js',
   './src/ui/screens/today.js',
   './src/ui/sheet.js',
+  './src/ui/sprites.js',
   './src/ui/stepper.js',
   './src/ui/timer.js',
   './src/ui/toast.js',
   './src/ui/todayparts.js',
   './src/version.js',
+  './styles/arcade.css',
   './styles/base.css',
   './styles/components.css',
   './styles/tokens.css',

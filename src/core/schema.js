@@ -45,6 +45,8 @@ export const DEFAULT_META = {
   programLogs: [],
   /** The log Today serves. null → the original program. */
   activeLogId: null,
+  /** Lift key (core/ranks.js) → { weightKg, reps, increment }: what the athlete is chasing. */
+  strengthGoals: {},
 };
 
 /** Migration chain: index N upgrades vN → vN+1. Append, never rewrite. */
@@ -246,6 +248,7 @@ export function mergeMeta(current, incoming) {
     customExercises: { ...(incoming.customExercises ?? {}), ...(current.customExercises ?? {}) },
     increments: { ...(incoming.increments ?? {}), ...(current.increments ?? {}) },
     substitutions: { ...(incoming.substitutions ?? {}), ...(current.substitutions ?? {}) },
+    strengthGoals: { ...(incoming.strengthGoals ?? {}), ...(current.strengthGoals ?? {}) },
     programLogs: unionById(current.programLogs, incoming.programLogs),
     // Null is a choice too (the original program) once this phone has logs.
     activeLogId: current.activeLogId ?? (current.programLogs?.length ? null : (incoming.activeLogId ?? null)),

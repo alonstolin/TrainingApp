@@ -50,6 +50,7 @@ The app can follow any of several 12-week programs. They are bought material and
 - **Weights belong to a machine.** Add your gyms, then tap the square beside the exercise to say which machine you are on and photograph it. The photo shows beside that exercise from then on, and only that machine's own numbers are filled in. On a machine you have not used before the weight starts empty, with your last number elsewhere shown for reference only. Barbell and dumbbell weights are shared between gyms.
 - **Progression** is the programs' own rule: when every set reaches the top of the rep range, add weight. If that drops you below the range, go back and work two reps past the top first.
 - **Swaps** offer the program's own substitutes, for today or for the rest of the program at that gym.
+- **Ranks and goals.** Tap the rank on Today, then a lift, and set the weight you want to reach. The ranks from Iron to Legend are real weights on the way there, and only lifting them moves you up. During a workout you race your ghost, the last full week on that machine.
 - **The 10K plan** runs beside it on Tuesday and Saturday.
 - **The old program's** workouts stay in History and Progress as a read-only log.
 

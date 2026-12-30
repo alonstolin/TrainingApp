@@ -12,6 +12,7 @@ paths:
 - The two must not count each other. Anything about the original program or running reads `store.baseState()`, which leaves program sessions out.
 - A log is one time through a program. `meta.activeLogId: null` means the original program. The position in a program (`planCursor()`) and in the schedule (`deriveCursors()`) is worked out from the sessions on every read; never store it.
 - Program history is scoped by log, slot and machine. A slot is one line of a workout, because a program may list an exercise twice in a day. `sameLoad()` alone decides whether two weights compare; any other number is a labelled hint and is never prefilled.
+- Ranks and ghosts (`core/ranks.js`) are worked out from the logged sets on every read. Only the goal is stored, in `meta.strengthGoals`.
 - Effort is stored as RPE and shown as RIR (`10 − RPE`) in program sessions.
 
 ## Editing the original program
