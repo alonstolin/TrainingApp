@@ -188,16 +188,18 @@ function justRan(sessions, season, key, date) {
 /**
  * A day's slots with its runs checked against the log. When this week's run of
  * that kind is done, its day goes to the other kind if that one was displaced:
- * a long run done on the skill day leaves the skill run for the long day.
+ * a long run done on the skill day leaves the skill run for the long day. A
+ * past day (`past`) offers nothing, so there the run is only taken off.
  */
-export function openSlots(sessions, program, slots, date) {
+export function openSlots(sessions, program, slots, date, { past = false } = {}) {
   const { season } = program;
   if (!season) return slots;
   return slots.flatMap((slot) => {
     if (!slot.key.startsWith('run:') || !justRan(sessions, season, slot.key, date)) return [slot];
     const other = { 'run:long': 'skill', 'run:skill': 'long' }[slot.key];
-    if (!other) return [];
     const monday = startOfWeek(date);
+    const skipped = sessions.some((s) => s.kind === 'run' && s.status === 'skipped' && s.variant === other && startOfWeek(s.date) === monday);
+    if (!other || past || skipped) return [];
     const itsDay = (runDaysOn(season, date)[other] + 6) % 7;
     const displaced = itsDay < daysBetween(monday, date) && addDays(monday, itsDay) >= season.startedAt;
     const rested = !completedRuns(sessions).some((s) => s.date < date && daysBetween(s.date, date) < 2);
@@ -278,11 +280,11 @@ export function resolveSeasonRun(program, variant, week, position = {}) {
 /**
  * The load warnings that say something the season has not allowed for. After a
  * light week the next one always looks like a jump, and a planned step can pass
- * 10% by a little. Anything else, or a run past its target, still warns.
+ * 10% by a little. Anything else, the optional run included, or a run past its target, still warns.
  */
 export function seasonWarnings(warnings, prescription, run, { priorInjury = false } = {}) {
-  const { target, runSeason, runWeek, isWalkRun } = prescription ?? {};
-  if (!runSeason || !target) return warnings;
+  const { target, runSeason, runWeek, isWalkRun, variant } = prescription ?? {};
+  if (!runSeason || !target || variant === 'easy') return warnings;
   const kept = target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
   if (!kept) return warnings;
   // With a previous lower-limb injury, 10% is a stop and gets no extra room.

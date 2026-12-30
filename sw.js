@@ -13,7 +13,7 @@
  */
 
 // <<<GENERATED-VERSION-START>>>
-const VERSION = '2026.12.30-98d117a9';
+const VERSION = '2026.12.30-bd49f1b5';
 // <<<GENERATED-VERSION-END>>>
 
 const CACHE = `training-${VERSION}`;

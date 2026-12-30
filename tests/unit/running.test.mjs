@@ -370,6 +370,7 @@ test('merging a backup into a new phone brings the season along; a season on the
   const begun = { ...run('2027-01-09', 'long', 1, 4), programRef: { runSeason: 'here', runWeek: 1 } };
   assert.equal(mergeMeta(here, backup, [begun]).runSeason.id, 'here');
   assert.equal(mergeMeta(here, backup, []).runSeason.id, 'season-1', 'one with no runs yet gives way');
+  assert.equal(mergeMeta(here, backup, [run('2027-01-09', 'long', 1, 4)]).runSeason.id, 'here', 'a restart is kept');
   assert.equal(mergeMeta(here, DEFAULT_META, []).runSeason.id, 'here');
 });
 
@@ -380,6 +381,25 @@ test('a long run done on the skill day leaves the skill run for the long day', (
   assert.deepEqual(runsOf('2027-01-13'), [['2027-01-16', 'run:skill'], ['2027-01-19', 'run:skill']]);
   const sat = resolveToday(swapped, S, '2027-01-16');
   assert.deepEqual([sat.primary, ...sat.also].filter((c) => c?.track === 'run').map((c) => c.key), ['run:skill']);
+});
+
+test('a run skipped on purpose is not offered again, and one undone run is missed once', () => {
+  const skip = { ...run('2027-01-12', 'skill', 1, 0), status: 'skipped' };
+  const long = run('2027-01-14', 'long', 1, 4.4);
+  const sat = (sessions) => {
+    const t = resolveToday({ sessions, meta: {} }, S, '2027-01-16');
+    return [t.primary, ...t.also].filter((c) => c?.track === 'run').length;
+  };
+  assert.equal(sat([long]), 1);
+  assert.equal(sat([skip, long]), 0);
+  const missed = buildCalendar({ sessions: [long], meta: {} }, S, { from: '2027-01-11', to: '2027-01-17', today: '2027-01-18' })
+    .flatMap((d) => d.entries.filter((e) => e.track === 'run' && e.status === 'missed').map(() => d.date));
+  assert.deepEqual(missed, ['2027-01-12']);
+});
+
+test('the optional run is still counted against the weekly 30%', () => {
+  const extra = resolveSeasonRun(S, 'easy', 5);
+  assert.equal(seasonWarnings([{ kind: 'weekly', ratio: 2 }], extra, { distanceKm: 3, durationSec: 20 * 60 }).length, 1);
 });
 
 test('after a cleared season, a break shortens the runs even when the last one hurt', () => {

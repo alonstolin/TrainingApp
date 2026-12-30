@@ -172,7 +172,7 @@ export function buildCalendar(state, program, range) {
       // faintly rather than hidden — the cursor already moved on, but seeing the
       // gap is the point of looking back at a calendar.
       const doneTracks = actual.map((s) => s.kind);
-      for (const slot of program.season ? openSlots(simRuns, program, pastSlots(program, slots, date), date) : slots) {
+      for (const slot of program.season ? openSlots(simRuns, program, pastSlots(program, slots, date), date, { past: true }) : slots) {
         if (slot.optional) continue;
         const track = trackOf(slot.key);
         const idx = doneTracks.indexOf(track);

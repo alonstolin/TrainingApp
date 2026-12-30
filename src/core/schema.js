@@ -244,8 +244,9 @@ export { unionById };
  * to come along, or that session arrives with dangling references.
  */
 export function mergeMeta(current, incoming, sessions = []) {
-  // A season nobody has run in yet gives way to the one that comes with its runs.
-  const begun = sessions.some((s) => s.programRef?.runSeason && s.programRef.runSeason === current.runSeason?.id);
+  // On a phone with no season runs yet, a season just set up gives way to the
+  // one that comes with its runs. After a restart the phone's own stays.
+  const begun = sessions.some((s) => s.programRef?.runSeason);
   return {
     ...current,
     startDate: current.startDate ?? incoming.startDate,
