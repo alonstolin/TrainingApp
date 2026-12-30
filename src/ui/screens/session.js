@@ -29,6 +29,7 @@ import { sessionIntegrity } from '../../core/schema.js';
 import { getProgram } from '../../program/index.js';
 import { machineThumb, machineSheet } from '../machines.js';
 import { planPrescription } from '../planentry.js';
+import { announceClear, raceNews } from '../arcade.js';
 import { navigate } from '../../router.js';
 
 // ---------------------------------------------------------------------------
@@ -474,6 +475,7 @@ function finishFlow(session, { onDone }) {
         onSelect: () => {
           store.completeSession(session.id, { feeling });
           stopRest();
+          if (isPlanSession(session)) announceClear(session);
           toast('Session logged', { kind: 'good' });
           onDone();
         },
@@ -882,7 +884,7 @@ function mountLift(screen, session, ctx) {
                 }
               }
 
-              undoToast(`Set ${idx + 1} logged`, () => {
+              undoToast(`Set ${idx + 1} logged${plan ? raceNews(session, entry) : ''}`, () => {
                 store.unlogSet(session.id, entry.entryId, current.setId);
                 stopRest();
                 activeEntry = session.entries.indexOf(entry);

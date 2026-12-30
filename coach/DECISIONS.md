@@ -4,6 +4,30 @@ Dated. Newest first. Each entry says what changed, what data or evidence it
 rested on, and where the detail lives. This is the memory of the program that
 survives any chat.
 
+## 2026-12-30 — Strength ranks: what earns one
+
+**What:** each weight lift in a structured program can have a goal, a weight
+for a number of reps that the athlete picks. Eight ranks, Iron to Legend, run
+from the first weight logged to that goal, on weights that can be loaded.
+
+- **Only the weight lifted moves a rank.** Workouts done, runs and extra sets
+  earn nothing. A rank never drops.
+- A set counts once it has the goal's reps. The start is the first full week,
+  because a light week is light on purpose.
+- A lift is one exercise on one machine, so two machines have two goals and
+  two ranks. A barbell or dumbbell is one lift everywhere. An earlier program
+  counts too, since strength carries over. That is for ranks only: which
+  weight is filled in still follows the rule of 2026-12-26.
+- The rank on Today is the average of the lifts that have one.
+- The **ghost** is the last full week on the same line and machine. Heavier
+  inside the rep range beats it, or more reps at that weight. A light week has
+  no ghost, so nothing pushes the athlete to go hard in it.
+
+No prescription changed.
+
+**Basis:** the athlete's decision, 2026-12-30: ranks are for feats of strength,
+towards a weight chosen per exercise.
+
 ## 2026-12-26 — Ready-made programs replace the custom one
 
 **What:** the athlete no longer follows the custom program (v3). They choose

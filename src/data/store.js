@@ -838,6 +838,12 @@ export function removeEmptyLog(id) {
   return true;
 }
 
+/** The weight to chase on a lift (core/ranks.js); null drops it. */
+export function setStrengthGoal(key, goal) {
+  const { [key]: _, ...others } = state.meta.strengthGoals ?? {};
+  setMeta({ strengthGoals: goal ? { ...others, [key]: goal } : others });
+}
+
 const gymKey = (gymId) => gymId ?? 'any';
 /** Standing swaps at a gym. Those made before there were gyms hold until the gym has its own. */
 const swapsAt = (log, gymId) => log?.swaps?.[gymKey(gymId)] ?? log?.swaps?.any ?? {};

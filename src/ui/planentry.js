@@ -1,6 +1,7 @@
 /** The top of the logger for one line of a structured program. */
 
 import { el, onTap, fmtSets } from './dom.js';
+import { ghostPanel } from './arcade.js';
 import { machineThumb } from './machines.js';
 import * as store from '../data/store.js';
 import { needsMachine } from '../core/plans.js';
@@ -52,7 +53,7 @@ export function planPrescription({ session, entry, snapEntry, ex, onMachine, onS
       ? el('div.banner.banner--info', { dataset: { techniqueNote: '' } }, el('span.small', { text: `After the last set: ${snapEntry.technique}` }))
       : null,
 
-    last
+    ghostPanel(session, entry, last
       ? el('div.lasttime', null,
           el('div.lasttime-label', { text: `Last time · ${formatRelativeDate(last.date, session.date)}` }),
           el('div.lasttime-sets', { text: fmtSets(last.sets, { rir: true }) }),
@@ -60,7 +61,7 @@ export function planPrescription({ session, entry, snapEntry, ex, onMachine, onS
       : el('div.lasttime.lasttime--none', null,
           el('div.lasttime-label', { text: 'Last time' }),
           el('div.small', { text: machine ? 'First time on this machine.' : 'First time on this line.' }),
-        ),
+        )),
     !last && hint
       ? el('div.small.muted', { dataset: { hint: '' }, text: `For reference: ${fmtSets(hint.sets, { max: 3, rir: true })}, ${hintSource(hint, { logId: session.programRef.logId })}.` })
       : null,

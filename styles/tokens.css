@@ -33,12 +33,17 @@
 
   --accent:        #3987e5;
   --accent-ink:    #ffffff;
+  --gold:          #ffd23f;
+  --gold-dark:     #9c6c08;
+  --ghost:         #a9c7ff;
   --good:          #199e70;
   --warn:          #d99a26;
   --bad:           #e5544b;
   --deload:        #8b6fd4;
 
   /* Type */
+  /* Titles, buttons and numbers. Vendored: the app makes no font request. */
+  --pixel: 'Jersey 10', ui-monospace, monospace;
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
 
@@ -58,10 +63,11 @@
   --sp-5: 1.5rem;
   --sp-6: 2rem;
 
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 18px;
-  --r-full: 999px;
+  /* Square corners are the arcade look. */
+  --r-sm: 0;
+  --r-md: 0;
+  --r-lg: 0;
+  --r-full: 0;
 
   /* Sweaty thumbs are imprecise thumbs — 56px, comfortably above the 44pt floor. */
   --tap: 56px;
