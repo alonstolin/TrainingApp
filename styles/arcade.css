@@ -52,7 +52,9 @@
 .card, .hero, .listgroup, .stat, .chart-card, .rankpanel, .liftrow { border-width: 2px; }
 
 /* Bands of light behind the title, in whole steps like an old screen. */
-body { background: linear-gradient(180deg, #43208f 0 56px, #35197a 56px 112px, #281263 112px 168px, #1d0e4a 168px 224px, var(--bg) 224px) no-repeat var(--bg); }
+body { background: linear-gradient(180deg, #43208f 0 56px, #35197a 56px 112px, #281263 112px 168px, #1d0e4a 168px 224px, var(--bg) 224px) 0 var(--safe-top) no-repeat var(--bg); }
+/* The strip behind the clock continues the top band. */
+body::before { background: #43208f; }
 .card:not(.card--accent, .card--deload), .listgroup, .chart-card { border-color: color-mix(in srgb, var(--tab) 50%, var(--line)); }
 .stat:nth-child(4n + 1) { --stat: var(--gold); }
 .stat:nth-child(4n + 2) { --stat: var(--pink); }
@@ -81,16 +83,19 @@ body { background: linear-gradient(180deg, #43208f 0 56px, #35197a 56px 112px, #
 .stepper button { color: var(--pink); }
 .stepper button:last-child { color: var(--good); }
 .stepper button:active { color: var(--ink); }
+/* Dark on the green of a finished rest. */
+.rest-bar--done .btn { color: #04150e; border-color: currentColor; }
 .toast { border: 2px solid var(--cyan); }
 .toast--good { border-color: var(--good); }
 .toast--bad { border-color: var(--bad); }
 .toast button { color: var(--cyan); }
 .sheet { border-top: 4px solid var(--pink); }
+/* sheet.js fades this same colour while a sheet is dragged. */
 .sheet-backdrop { background: rgba(8, 3, 30, 0.72); }
 .mesostrip span { height: 8px; }
 .mesostrip span[data-state='done'] { background: var(--good); }
 .mesostrip span[data-state='current'] { background: var(--gold); }
-.lasttime { border-left-color: var(--cyan); }
+.lasttime:not(.lasttime--none) { border-left-color: var(--cyan); }
 .sprite { display: block; flex: 0 0 auto; }
 .gain { color: var(--gold); font-size: 1.25rem; line-height: 1.2; }
 
