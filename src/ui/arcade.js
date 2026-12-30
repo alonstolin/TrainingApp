@@ -64,10 +64,10 @@ export function rankPanel() {
       rankBadge(name, 72),
       el('span.grow', null,
         el('span.rankpanel-name', { text: name, style: { color: rankColour(name) } }),
-        el('span.small.muted', { text: `${overall.reached} of ${overall.ranked} goal${overall.ranked === 1 ? '' : 's'} reached` }),
+        el('span.small.muted', { text: `${overall.reached} of ${overall.goals} goal${overall.goals === 1 ? '' : 's'} reached` }),
         closest
           ? el('span.small', { text: `Next: ${closest.name}, ${kgFor(closest.rank.next.weightKg, closest.reps, closest.unit)} for ${closest.rank.next.name}` })
-          : el('span.small', { text: 'Every goal reached. Set a higher one.' }),
+          : el('span.small', { text: overall.reached === overall.goals ? 'Every goal reached. Set a higher one.' : 'Your other goals start with a full week’s set at their reps.' }),
       ),
     ),
     open,
@@ -95,7 +95,8 @@ export function goalSheet(lift) {
         variant: 'primary',
         onSelect: () => {
           const same = lift.goal?.weightKg === draft.weightKg && lift.goal.reps === draft.reps;
-          if (bestOf(lift.rows, draft.reps) >= draft.weightKg && !same) {
+          const lifted = bestOf(lift.rows, draft.reps);
+          if (lifted != null && lifted >= draft.weightKg && !same) {
             toast('You have already lifted that. Pick a higher goal.');
             return;
           }

@@ -120,7 +120,7 @@ export function overallRank(lifts) {
   const climbing = ranked.filter((l) => l.rank.next).sort((a, b) => gap(a) - gap(b));
   return {
     rank: Math.floor(ranked.reduce((sum, l) => sum + l.rank.rank, 0) / ranked.length),
-    ranked: ranked.length,
+    goals: lifts.filter((l) => l.goal).length,
     reached: ranked.length - climbing.length,
     closest: climbing[0] ?? null,
   };
@@ -153,10 +153,10 @@ export function ghostOf(rows, session, entry, repMin) {
 
 /**
  * 'beaten' | 'level' | 'behind': heavier inside the rep range, or more reps at
- * that weight. Only the sets asked for count, and reps are compared over as
- * many sets as both have, best first, because the program can ask for more or fewer than last time.
+ * that weight. Only the sets asked for count, best first, because the program
+ * can ask for more or fewer than last time. A set asked for and not done has no reps.
  */
-export function raceResult(sets, ghostSets, repMin, planned = Infinity) {
+export function raceResult(sets, ghostSets, repMin, planned = doneSets(sets).length) {
   const mine = doneSets(sets).slice(0, planned);
   const theirs = doneSets(ghostSets);
   const [a, b] = [bestWeight(mine, repMin), bestWeight(theirs, repMin)];
@@ -165,7 +165,7 @@ export function raceResult(sets, ghostSets, repMin, planned = Infinity) {
   // Neither reached the range: only the same weight can be compared.
   const kg = a ?? top(theirs);
   if (a == null && top(mine) !== kg) return 'behind';
-  const n = Math.min(mine.length, theirs.length);
+  const n = Math.min(planned, theirs.length);
   const reps = (list) =>
     list.map((x) => ((x.weightKg ?? 0) >= kg ? x.reps : 0)).sort((x, y) => y - x).slice(0, n).reduce((sum, r) => sum + r, 0);
   const lead = reps(mine) - reps(theirs);
