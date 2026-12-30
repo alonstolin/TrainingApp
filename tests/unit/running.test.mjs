@@ -331,6 +331,25 @@ test('load warnings: quiet for the jumps the season plans, loud for a real one',
   assert.equal(seasonWarnings([weekly], { target: { km: 5 } }, { distanceKm: 5, durationSec: 1900 }).length, 1, 'the old plan warns as before');
 });
 
+test('steps the plan itself makes do not warn', () => {
+  const spike = (ratio) => [{ kind: 'spike', ratio }];
+  const walk = resolveSeasonRun(withSeason(program, season({ entry: 'walk' })), 'skill', 2);
+  assert.deepEqual(seasonWarnings(spike(1.25), walk, { distanceKm: 3.75, durationSec: 30 * 60 }), []);
+  assert.deepEqual(seasonWarnings(spike(1.12), resolveSeasonRun(S, 'long', 2), { distanceKm: 4.6, durationSec: 33 * 60 }), []);
+});
+
+test('one long run a week: done early it fills Saturday, and one from another plan holds off the next day', () => {
+  const longOn = (sessions, date, p = S) => {
+    const t = resolveToday({ sessions, meta: {} }, p, date);
+    return [t.primary, ...t.also].some((c) => c?.key === 'run:long');
+  };
+  assert.equal(longOn([run('2027-01-13', 'long', 2, 4.6)], '2027-01-16'), false);
+  assert.equal(longOn([run('2027-01-13', 'long', 2, 4.6)], '2027-01-23'), true);
+  const fresh = withSeason(program, season({ startedAt: '2027-01-08' }));
+  assert.equal(longOn([oldRun('2027-01-08', 5, 2100)], '2027-01-09', fresh), false);
+  assert.equal(longOn([oldRun('2027-01-04', 5, 2100)], '2027-01-09', fresh), true);
+});
+
 test('weeks without a long run step back too, and a break after the season makes its runs shorter', () => {
   const log = [run('2027-02-27', 'long', 8, 6.3)];
   for (let d = '2027-03-02'; d <= '2027-04-13'; d = addDays(d, 7)) log.push(run(d, 'skill', 9, 4));

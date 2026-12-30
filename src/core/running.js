@@ -25,8 +25,10 @@ const LONG_GAP_DAYS = 21;
 /** A boss needs a run this long in the last 30 days: 1 km easy + 5 km is 6 km, 110% of about 5.5. */
 export const BOSS_READY_KM = 5.5;
 const WINDOW_DAYS = 30;
-/** Week 1 goes from 25 to 30 minutes; a bit more than that ratio leaves room for pace. */
-const FIRST_WEEK_RATIO = 1.3;
+/** How far a run that kept to its minutes may pass the longest one before it: room for a quicker day. */
+const PACE_ROOM = 1.15;
+/** Week 1 and the walk weeks take bigger steps, 25 to 30 minutes, from a small start. */
+const FIRST_STEPS_ROOM = 1.3;
 /** GPS reads a measured 5 km a little short; anything from here up is a 5K. */
 const FIVE_K_MIN = 4.95;
 /** GPS can lose 2% of a distance that was run in full, so a set distance counts from there. */
@@ -172,16 +174,16 @@ export function forecastRun(program, variant, position, date, pace) {
 
 /**
  * Whether the same kind of run is too recent for a slot on `date`: done in the
- * two days before, or earlier that week with the running days changed since.
+ * two days before, in any plan, or earlier that week. One a week is the plan,
+ * whichever day it was done and whichever day it is set for now.
  */
 export function justRan(sessions, program, key, date) {
   const { season } = program;
   if (!season || !key.startsWith('run:')) return false;
-  const changed = season.dayChanges?.at(-1)?.until ?? '';
-  return seasonRuns(sessions, season).some((s) => {
+  return completedRuns(sessions).some((s) => {
     const age = daysBetween(s.date, date);
     if (s.variant !== key.split(':')[1] || age < 1) return false;
-    return age <= 2 || (changed >= s.date && changed <= date && startOfWeek(s.date) === startOfWeek(date));
+    return age <= 2 || (s.programRef?.runSeason === season.id && startOfWeek(s.date) === startOfWeek(date));
   });
 }
 
@@ -257,15 +259,16 @@ export function resolveSeasonRun(program, variant, week, position = {}) {
 
 /**
  * The load warnings that say something the season has not allowed for. After a
- * light week the next one always looks like a jump, and week 1 grows from its
- * own first run. Anything else, or a run past its target, still warns.
+ * light week the next one always looks like a jump, and a planned step can pass
+ * 10% by a little. Anything else, or a run past its target, still warns.
  */
 export function seasonWarnings(warnings, prescription, run) {
-  const { target, runSeason, runWeek } = prescription ?? {};
+  const { target, runSeason, runWeek, isWalkRun } = prescription ?? {};
   if (!runSeason || !target) return warnings;
   const kept = target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
   if (!kept) return warnings;
-  const spikes = warnings.filter((w) => w.kind === 'spike' && !(runWeek === 1 && w.ratio <= FIRST_WEEK_RATIO));
+  const room = runWeek === 1 || isWalkRun ? FIRST_STEPS_ROOM : PACE_ROOM;
+  const spikes = warnings.filter((w) => w.kind === 'spike' && w.ratio > room);
   return spikes.length ? warnings : [];
 }
 

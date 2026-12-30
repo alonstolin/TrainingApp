@@ -24,8 +24,9 @@ in the original program.
   warm-up it is about 6 km, the 10% limit. While waiting, the long run is a
   distance that builds to 5.5 km inside that limit.
 - **Load warnings:** the 30% weekly one stays quiet for a run that kept to its
-  target, since light weeks make the next look like a jump. The 10% one stays,
-  except inside week 1 (25 to 30 minutes).
+  target, since light weeks make the next look like a jump. The 10% one gives
+  such a run room for a quicker day (15%; 30% in week 1 and the walk weeks).
+- **One of each run a week:** a long run done on another day fills that week's.
 - **Ladders:** 5 km time from races only, Legend at 27:30; and the weekly long
   run up to 10 km, credited only up to 110% of the 30-day longest. Attendance
   and extra kilometres earn nothing.
