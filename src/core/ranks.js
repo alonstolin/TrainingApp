@@ -38,7 +38,7 @@ export function bestWeight(sets, reps) {
   return enough.length ? top(enough) : null;
 }
 
-const bestOf = (rows, reps) => bestWeight(rows.flatMap((r) => r.sets), reps);
+export const bestOf = (rows, reps) => bestWeight(rows.flatMap((r) => r.sets), reps);
 
 /**
  * What each rank takes, between the first weight logged and the goal, in steps
@@ -132,6 +132,9 @@ export const suggestGoal = (best, increment) => tidy(best + Math.max(2, Math.cei
 // Ghosts
 // ---------------------------------------------------------------------------
 
+/** The sets done in a past workout, without any the athlete added to the plan. */
+const askedSets = (r) => doneSets(r.sets).slice(0, r.planned ?? undefined);
+
 /**
  * The time to beat on this line. The last full week, because a light week would
  * be too easy, and rather not one that fell short of the rep range, because the
@@ -144,13 +147,13 @@ export function ghostOf(rows, session, entry, repMin) {
     (r) => r.sessionId !== session.id && !r.light && r.logId === session.programRef.logId && r.slotKey === entry.slotKey && doneSets(r.sets).length &&
       sameLoad(entry.exerciseId, r, { machineId: entry.machineId, gymId: session.gymId }),
   );
-  return past.find((r) => doneSets(r.sets).some((s) => s.reps >= repMin)) ?? past[0] ?? null;
+  return past.find((r) => askedSets(r).some((s) => s.reps >= repMin)) ?? past[0] ?? null;
 }
 
 /**
  * 'beaten' | 'level' | 'behind': heavier inside the rep range, or more reps at
- * that weight. Only the sets asked for count, and reps are compared over the
- * sets both have, because the program can ask for more or fewer than last time.
+ * that weight. Only the sets asked for count, and reps are compared over as
+ * many sets as both have, best first, because the program can ask for more or fewer than last time.
  */
 export function raceResult(sets, ghostSets, repMin, planned = Infinity) {
   const [mine, theirs] = [sets, ghostSets].map((list) => doneSets(list).slice(0, planned));
@@ -161,7 +164,8 @@ export function raceResult(sets, ghostSets, repMin, planned = Infinity) {
   const kg = a ?? top(theirs);
   if (a == null && top(mine) !== kg) return 'behind';
   const n = Math.min(mine.length, theirs.length);
-  const reps = (list) => list.slice(0, n).reduce((sum, x) => sum + ((x.weightKg ?? 0) >= kg ? x.reps : 0), 0);
+  const reps = (list) =>
+    list.map((x) => ((x.weightKg ?? 0) >= kg ? x.reps : 0)).sort((x, y) => y - x).slice(0, n).reduce((sum, r) => sum + r, 0);
   const lead = reps(mine) - reps(theirs);
   return lead > 0 ? 'beaten' : lead < 0 ? 'behind' : 'level';
 }
@@ -177,9 +181,10 @@ export function race(index, program, session, entry) {
   const ghost = ghostOf(index.get(entry.exerciseId) ?? [], session, entry, repMin);
   if (!ghost) return null;
   const line = session.prescriptionSnapshot?.entries?.[session.entries.indexOf(entry)];
-  const planned = line?.plannedSets?.length ?? doneSets(ghost.sets).length;
+  const sets = askedSets(ghost);
+  const planned = line?.plannedSets?.length ?? sets.length;
   const enough = doneSets(entry.sets).length >= planned;
-  return { ghost: { date: ghost.date, sets: doneSets(ghost.sets) }, result: enough ? raceResult(entry.sets, ghost.sets, repMin, planned) : null };
+  return { ghost: { date: ghost.date, sets }, result: enough ? raceResult(entry.sets, sets, repMin, planned) : null };
 }
 
 /** What a finished workout changed: new best weights, ranks gained, ghosts beaten. */

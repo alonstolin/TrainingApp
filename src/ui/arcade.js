@@ -6,7 +6,7 @@ import { stepper } from './stepper.js';
 import { toast } from './toast.js';
 import { rankBadge, rankColour, ghostSprite } from './sprites.js';
 import * as store from '../data/store.js';
-import { RANKS, programLifts, overallRank, suggestGoal, race, workoutFeats } from '../core/ranks.js';
+import { RANKS, programLifts, overallRank, suggestGoal, bestOf, race, workoutFeats } from '../core/ranks.js';
 import { activeLog } from '../core/plans.js';
 import { formatRelativeDate } from '../core/dates.js';
 import { navigate } from '../router.js';
@@ -79,7 +79,8 @@ export function rankPanel() {
 // ---------------------------------------------------------------------------
 
 export function goalSheet(lift) {
-  const best = lift.best ?? 0;
+  // Short of the reps, the heaviest set so far is still the place to pick from.
+  const best = lift.best ?? bestOf(lift.rows, 1);
   const draft = { weightKg: lift.goal?.weightKg ?? suggestGoal(best, lift.increment), reps: lift.reps };
   openSheet({
     title: `Goal: ${lift.name}`,
