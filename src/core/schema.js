@@ -45,7 +45,7 @@ export const DEFAULT_META = {
   programLogs: [],
   /** The log Today serves. null → the original program. */
   activeLogId: null,
-  /** Lift key (core/ranks.js) → { weightKg, reps }: what the athlete is chasing. */
+  /** Lift key (core/ranks.js) → { weightKg, reps, increment }: what the athlete is chasing. */
   strengthGoals: {},
 };
 

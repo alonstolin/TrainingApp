@@ -85,7 +85,7 @@ export function goalSheet(lift) {
         label: 'Save goal',
         variant: 'primary',
         onSelect: () => {
-          store.setStrengthGoal(lift.key, draft);
+          store.setStrengthGoal(lift.key, { ...draft, increment: lift.increment });
           toast(`Goal set: ${kgFor(draft.weightKg, draft.reps, lift.unit)}`, { kind: 'good' });
         },
       },
@@ -100,7 +100,7 @@ export function ladderSheet(lift) {
   const { rank } = lift;
   openSheet({
     title: lift.name,
-    subtitle: rank ? `Best ${kgFor(rank.best, lift.reps, lift.unit)}` : `No set of ${lift.reps} reps yet. The first one puts you on the ladder.`,
+    subtitle: rank ? `Best ${kgFor(rank.best, lift.reps, lift.unit)}` : `Your first set of ${lift.reps} reps in a full week puts you on the ladder.`,
     content: rank
       ? el('div.ladder', { dataset: { ladder: '' } },
           ...rank.steps.map((s, i) =>
@@ -175,6 +175,8 @@ export function stageClear(rerender) {
   const { lifts, raced, beaten } = workoutFeats(state.index, log, program, goalsOf(state), session);
   const ups = lifts.filter((l) => l.rankUp);
   const bests = lifts.filter((l) => l.newBest);
+  const logged = session.entries.some((e) => e.sets.some((s) => s.done));
+  const light = session.programRef.isDeload;
   return el('section.stageclear', { dataset: { stageClear: '' } },
     el('div.row-between', null,
       el('div', null,
@@ -198,6 +200,6 @@ export function stageClear(rerender) {
     bests.length ? el('div.eyebrow', { text: 'New best weights' }) : null,
     ...bests.map((l) => el('div.row-between', null, el('span.grow', { text: l.name }), el('span.num.gain', { text: `${fmtWeight(l.previous)} → ${fmtWeight(l.best)} ${l.unit}` }))),
     raced ? el('div.row', null, ghostSprite(24), el('span.grow', { text: 'Ghosts beaten' }), el('span.num.gain', { text: `${beaten} of ${raced}` })) : null,
-    bests.length || raced ? null : el('p.small.muted', { text: 'These numbers are the ghosts you race from now on.' }),
+    logged && !bests.length && !raced ? el('p.small.muted', { text: light ? 'A light week has no ghosts to race.' : 'These numbers are the ghosts you race from now on.' }) : null,
   );
 }

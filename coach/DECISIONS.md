@@ -13,15 +13,16 @@ from the first weight logged to that goal, on weights that can be loaded.
 - **Only the weight lifted moves a rank.** Workouts done, runs and extra sets
   earn nothing. A rank never drops.
 - A set counts once it has the goal's reps. The start is the first full week,
-  because a light week is light on purpose.
+  because a light week is light on purpose, so there is no rank before it.
 - A lift is one exercise on one machine, so two machines have two goals and
   two ranks. A barbell or dumbbell is one lift everywhere. An earlier program
   counts too, since strength carries over. That is for ranks only: which
   weight is filled in still follows the rule of 2026-12-26.
 - The rank on Today is the average of the lifts that have one.
 - The **ghost** is the last full week on the same line and machine. Heavier
-  inside the rep range beats it, or more reps at that weight. A light week has
-  no ghost, so nothing pushes the athlete to go hard in it.
+  inside the rep range beats it, or more reps at that weight. One set in range
+  at the heavier weight is enough, and an extra set earns nothing. A light week
+  has no ghost, so nothing pushes the athlete to go hard in it.
 
 No prescription changed.
 

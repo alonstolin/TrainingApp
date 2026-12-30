@@ -14,7 +14,7 @@ function liftRow(lift) {
   const status = !lift.goal
     ? 'Set a goal'
     : !lift.rank
-      ? `Not ranked until a set of ${lift.reps}`
+      ? `Not ranked until a set of ${lift.reps} in a full week`
       : lift.rank.next
         ? `${lift.rank.next.name} at ${fmtWeight(lift.rank.next.weightKg)} ${lift.unit}`
         : 'Goal reached';

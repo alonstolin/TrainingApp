@@ -8,7 +8,9 @@
  * Vocabulary:
  *   lift   — one exercise on one machine (a barbell or dumbbell has no machine,
  *            so it is one lift everywhere). The unit of a goal and a rank
- *   goal   — { weightKg, reps }: that weight for at least that many reps
+ *   goal   — { weightKg, reps, increment }: that weight for at least that many
+ *            reps. The increment is kept so that a later change to it cannot
+ *            move the ranks already earned
  *   ghost  — the last time on the same line and machine: the one to beat today
  */
 
@@ -36,6 +38,8 @@ export function bestWeight(sets, reps) {
   return enough.length ? top(enough) : null;
 }
 
+const bestOf = (rows, reps) => bestWeight(rows.flatMap((r) => r.sets), reps);
+
 /**
  * What each rank takes, between the first weight logged and the goal, in steps
  * the bar or stack can actually make. A goal only a few steps away puts two
@@ -51,17 +55,17 @@ export function rankSteps(start, goal, increment) {
 
 /**
  * @param rows this lift's history, newest first: { sets, light, sessionId }
- * @returns null until a set has reached the goal's reps
+ * @returns null until a full week has a set with the goal's reps. A light week is
+ *   light on purpose: started from there, the ladder would move under a rank.
  */
 export function liftRank(rows, goal, increment) {
   const tried = rows.map((r) => ({ light: r.light, sessionId: r.sessionId, kg: bestWeight(r.sets, goal.reps) })).filter((r) => r.kg != null);
-  if (!tried.length) return null;
-  // A light week is light on purpose, so it is not where the lift started. A
-  // workout can hold the exercise twice, heavy and then light: the heavy one counts.
-  const first = tried.findLast((r) => !r.light) ?? tried.at(-1);
+  const first = tried.findLast((r) => !r.light);
+  if (!first) return null;
+  // A workout can hold the exercise twice, heavy and then light: the heavy one counts.
   const start = Math.max(...tried.filter((r) => r.sessionId === first.sessionId).map((r) => r.kg));
   const best = Math.max(...tried.map((r) => r.kg));
-  const steps = rankSteps(start, goal.weightKg, increment);
+  const steps = rankSteps(start, goal.weightKg, goal.increment ?? increment);
   const rank = steps.findLastIndex((s) => best >= s.weightKg);
   return {
     start, best, steps, rank,
@@ -73,32 +77,38 @@ export function liftRank(rows, goal, increment) {
 const slotOf = (program, key) => program.workouts.flatMap((w) => w.slots).find((s) => s.key === key) ?? null;
 const repMinOf = (program, key) => slotOf(program, key)?.repMin ?? ADDED_REP_MIN;
 
-/** Every weight lift logged in `log`, in the program's order, with its goal and rank. */
+/**
+ * Every weight lift with history that `log` has trained or its program asks for,
+ * in the program's order, with its goal and rank. An earlier program's sets
+ * count, since strength carries over, so a new program does not start unranked.
+ */
 export function programLifts(index, log, program, goals = {}) {
-  const order = program.workouts.flatMap((w) => w.slots).map((s) => s.key);
-  const place = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
+  const slots = program.workouts.flatMap((w) => w.slots);
+  const swaps = Object.values(log.swaps ?? {});
+  const servedOn = (id) => slots.find((s) => s.exerciseId === id || swaps.some((forGym) => forGym[s.key] === id));
   const lifts = new Map();
   for (const [exerciseId, all] of index) {
     const exercise = getExercise(exerciseId);
     if (exercise.metric !== 'weight_reps') continue;
-    // Strength carries over between programs, so an earlier log counts too.
     const rows = all.filter((r) => r.logId != null && doneSets(r.sets).length);
-    for (const r of rows) {
-      const key = liftKey(exerciseId, r);
-      if (r.logId !== log.id || lifts.has(key)) continue;
+    for (const key of new Set(rows.map((r) => liftKey(exerciseId, r)))) {
       const own = rows.filter((x) => liftKey(exerciseId, x) === key);
+      const here = own.find((x) => x.logId === log.id);
+      // Another program's line keys mean nothing in this one.
+      const slot = here ? slotOf(program, here.slotKey) : servedOn(exerciseId);
+      if (!here && !slot) continue;
+      const r = here ?? own[0];
       const goal = goals[key] ?? null;
-      const reps = goal?.reps ?? repMinOf(program, r.slotKey);
+      const reps = goal?.reps ?? slot?.repMin ?? ADDED_REP_MIN;
       lifts.set(key, {
         key, exerciseId, name: exercise.name, unit: exercise.unit, increment: exercise.increment,
-        machineId: r.machineId ?? null, gymId: r.gymId ?? null, place: place(r.slotKey),
-        rows: own, goal, reps,
-        best: Math.max(...own.map((x) => bestWeight(x.sets, reps) ?? -Infinity)),
+        machineId: r.machineId ?? null, gymId: r.gymId ?? null, place: slot ? slots.indexOf(slot) : slots.length,
+        rows: own, goal, reps, best: bestOf(own, reps),
         rank: goal ? liftRank(own, goal, exercise.increment) : null,
       });
     }
   }
-  return [...lifts.values()].map((l) => ({ ...l, best: Number.isFinite(l.best) ? l.best : null })).sort((a, b) => a.place - b.place);
+  return [...lifts.values()].sort((a, b) => a.place - b.place);
 }
 
 /** The average rank of the lifts that have one, and the lift closest to its next. */
@@ -130,23 +140,28 @@ export const suggestGoal = (best, increment) => tidy(best + Math.max(2, Math.cei
 export function ghostOf(rows, session, entry, repMin) {
   const at = rows.findIndex((r) => r.sessionId === session.id);
   const past = rows.slice(at + 1).filter(
-    (r) => r.logId === session.programRef.logId && r.slotKey === entry.slotKey && doneSets(r.sets).length &&
+    // A workout can hold the exercise twice, and must not race itself.
+    (r) => r.sessionId !== session.id && r.logId === session.programRef.logId && r.slotKey === entry.slotKey && doneSets(r.sets).length &&
       sameLoad(entry.exerciseId, r, { machineId: entry.machineId, gymId: session.gymId }),
   );
   return past.find((r) => !r.light && doneSets(r.sets).some((s) => s.reps >= repMin)) ?? past[0] ?? null;
 }
 
-/** 'beaten' | 'level' | 'behind': heavier inside the rep range, or more reps at that weight. */
+/**
+ * 'beaten' | 'level' | 'behind': heavier inside the rep range, or more reps at
+ * that weight. The program can ask for more or fewer sets than last time, so the
+ * number of sets decides nothing by itself.
+ */
 export function raceResult(sets, ghostSets, repMin) {
   const [mine, theirs] = [doneSets(sets), doneSets(ghostSets)];
   const [a, b] = [top(mine), top(theirs)];
   const heavy = (list, kg) => list.filter((s) => (s.weightKg ?? 0) === kg).map((s) => s.reps);
-  if (a > b) return heavy(mine, a).every((r) => r >= repMin) ? 'beaten' : 'behind';
+  if (a > b) return heavy(mine, a).some((r) => r >= repMin) ? 'beaten' : 'behind';
   if (a < b) return 'behind';
   const [x, y] = [heavy(mine, a), heavy(theirs, b)];
   const n = Math.min(x.length, y.length);
   const sum = (list) => list.slice(0, n).reduce((t, r) => t + r, 0);
-  const lead = sum(x) - sum(y) || x.length - y.length;
+  const lead = sum(x) - sum(y) || (mine.length === theirs.length ? x.length - y.length : 0);
   return lead > 0 ? 'beaten' : lead < 0 ? 'behind' : 'level';
 }
 
@@ -167,19 +182,14 @@ export function race(index, program, session, entry) {
 
 /** What a finished workout changed: new best weights, ranks gained, ghosts beaten. */
 export function workoutFeats(index, log, program, goals, session) {
-  const without = new Map([...index].map(([id, rows]) => [id, rows.filter((r) => r.sessionId !== session.id)]));
-  const before = new Map(programLifts(without, log, program, goals).map((l) => [l.key, l]));
   const trained = new Set(session.entries.map((e) => liftKey(e.exerciseId, { machineId: e.machineId, gymId: session.gymId })));
   const lifts = programLifts(index, log, program, goals)
     .filter((l) => trained.has(l.key))
     .map((l) => {
-      const was = before.get(l.key);
-      return {
-        ...l,
-        previous: was?.best ?? null,
-        newBest: was?.best != null && l.best > was.best,
-        rankUp: was?.rank != null && l.rank.rank > was.rank.rank,
-      };
+      const earlier = l.rows.filter((r) => r.sessionId !== session.id);
+      const previous = bestOf(earlier, l.reps);
+      const was = l.goal ? liftRank(earlier, l.goal, l.increment) : null;
+      return { ...l, previous, newBest: previous != null && l.best > previous, rankUp: was != null && l.rank.rank > was.rank };
     });
   const races = session.entries.map((e) => race(index, program, session, e)).filter((r) => r?.result);
   return { lifts, raced: races.length, beaten: races.filter((r) => r.result === 'beaten').length };

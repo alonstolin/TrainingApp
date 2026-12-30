@@ -27,6 +27,7 @@ import { makeRoute } from '../core/routes.js';
 import {
   validatePack, packFitsLogs, findProgram, activeLog, resolvePlanWorkout, resolveSlot, withoutPlanSessions, defaultDays, isPlanSession,
 } from '../core/plans.js';
+import { liftKey } from '../core/ranks.js';
 
 const PERSIST_DEBOUNCE_MS = 250;
 
@@ -844,6 +845,15 @@ export function setStrengthGoal(key, goal) {
   setMeta({ strengthGoals: goal ? { ...others, [key]: goal } : others });
 }
 
+/** A lift whose every set turned out to be on another machine takes its goal along. */
+function moveGoal(exerciseId, from, to) {
+  const goals = state.meta.strengthGoals ?? {};
+  const [old, now] = [liftKey(exerciseId, from), liftKey(exerciseId, to)];
+  if (!goals[old] || goals[now] || state.index.get(exerciseId)?.some((r) => liftKey(exerciseId, r) === old)) return;
+  const { [old]: goal, ...others } = goals;
+  setMeta({ strengthGoals: { ...others, [now]: goal } });
+}
+
 const gymKey = (gymId) => gymId ?? 'any';
 /** Standing swaps at a gym. Those made before there were gyms hold until the gym has its own. */
 const swapsAt = (log, gymId) => log?.swaps?.[gymKey(gymId)] ?? log?.swaps?.any ?? {};
@@ -914,7 +924,7 @@ export function setEntryMachine(sessionId, entryId, machineId) {
   const s = getSession(sessionId);
   const idx = s?.entries.findIndex((e) => e.entryId === entryId) ?? -1;
   if (idx < 0) return;
-  const { exerciseId } = s.entries[idx];
+  const { exerciseId, machineId: before } = s.entries[idx];
   if (m && !m.exerciseIds?.includes(exerciseId)) saveMachine({ ...m, exerciseIds: [...(m.exerciseIds ?? []), exerciseId] });
   updateSession(sessionId, (x) => {
     if (x.status === 'in_progress' && untouched(x.entries[idx])) reresolveSlot(x, idx, { exerciseId, machineId: machineId ?? null });
@@ -937,6 +947,7 @@ export function setEntryMachine(sessionId, entryId, machineId) {
       }
     }
   }, { immediate: true });
+  if (s.status === 'completed') moveGoal(exerciseId, { machineId: before, gymId: s.gymId }, { machineId, gymId: s.gymId });
 }
 
 /** The gym changed: every line not started yet is re-read for the new one. */
