@@ -44,7 +44,7 @@ export function extraRunDay(days) {
 /** The season with new running days, keeping which days applied before `today`. */
 export function changeRunDays(season, days, today = trainingDate()) {
   const changes = season.dayChanges ?? [];
-  const known = season.startedAt === today || changes.at(-1)?.until === today;
+  const known = changes.at(-1)?.until === today;
   return { ...season, days, dayChanges: known ? changes : [...changes, { until: today, days: season.days }] };
 }
 
@@ -173,7 +173,7 @@ export function justRan(sessions, program, key, date) {
   return seasonRuns(sessions, season).some((s) => {
     const age = daysBetween(s.date, date);
     if (s.variant !== key.split(':')[1] || age < 1) return false;
-    return age <= 2 || (changed > s.date && changed <= date && startOfWeek(s.date) === startOfWeek(date));
+    return age <= 2 || (changed >= s.date && changed <= date && startOfWeek(s.date) === startOfWeek(date));
   });
 }
 
@@ -245,6 +245,17 @@ export function resolveSeasonRun(program, variant, week, position = {}) {
     focus: spec.focus ?? EASY_FOCUS,
     note,
   };
+}
+
+/**
+ * Whether a season run stayed inside its target, with a little room. The plan
+ * has its own limits on how fast it grows, and its light weeks make the next
+ * week look like a jump, so the load warnings are for runs that went past it.
+ */
+export function keptToPlan(prescription, run) {
+  const { target, runSeason } = prescription ?? {};
+  if (!runSeason || !target) return false;
+  return target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
 }
 
 /** The last run, when its next-morning pain question is still open. */

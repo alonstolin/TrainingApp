@@ -22,6 +22,8 @@ in the original program.
 - **A race waits** until a run of 5.5 km in the last 30 days: with its 1 km
   warm-up it is about 6 km, the 10% limit. While waiting, the long run is a
   distance that builds to 5.5 km inside that limit.
+- **Load warnings** (10% a run, 30% a week) stay quiet for a run that kept to
+  its target, since the plan has its own limits. Going past it still warns.
 - **Ladders:** 5 km time from races only, Legend at 27:30; and the weekly long
   run up to 10 km, credited only up to 110% of the 30-day longest. Attendance
   and extra kilometres earn nothing.

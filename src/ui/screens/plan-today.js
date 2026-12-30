@@ -187,7 +187,8 @@ export function renderPlanToday(screen, rerender) {
 
   const runBlock = (card, hero) => {
     const group = el('div.stack', { dataset: { runCard: '' } }, sessionCard(card, { hero }));
-    if (card.session.target?.km) {
+    // A season run is planned inside its own limits.
+    if (card.session.target?.km && !season) {
       for (const w of runLoadWarnings(base.sessions, { km: card.session.target.km, date }, { today: date, priorInjury: meta.priorLowerLimbInjury === true })) {
         group.appendChild(el('div.banner.banner--warn', null, el('span.small', { text: w.message })));
       }

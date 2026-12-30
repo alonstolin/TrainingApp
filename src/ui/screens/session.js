@@ -29,6 +29,7 @@ import { sessionIntegrity } from '../../core/schema.js';
 import { getProgram } from '../../program/index.js';
 import { machineThumb, machineSheet } from '../machines.js';
 import { planPrescription } from '../planentry.js';
+import { keptToPlan } from '../../core/running.js';
 import { runSteps } from '../todayparts.js';
 import { navigate } from '../../router.js';
 
@@ -1237,7 +1238,7 @@ function mountRun(screen, session, ctx) {
     // 5.5 that became 7 is exactly the run the guard exists for (SYNTHESIS §3.1).
     if (!confirmed) {
       const { sessions, meta } = store.getState();
-      const warnings = runLoadWarnings(
+      const warnings = keptToPlan(snap, draft) ? [] : runLoadWarnings(
         sessions,
         { km: draft.distanceKm, date: session.date, sessionId: session.id },
         { today: session.date, priorInjury: meta.priorLowerLimbInjury === true },

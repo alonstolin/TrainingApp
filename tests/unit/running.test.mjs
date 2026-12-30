@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { mkSession, program } from './_fixtures.mjs';
 import { SEASON_WEEKS } from '../../src/program/running.js';
 import {
-  withSeason, seasonPosition, validRunDays, extraRunDay, painQuestion, speedLadder, distanceLadder, resolveSeasonRun, changeRunDays, BOSS_READY_KM,
+  withSeason, seasonPosition, validRunDays, extraRunDay, painQuestion, speedLadder, distanceLadder, resolveSeasonRun, changeRunDays, keptToPlan, BOSS_READY_KM,
 } from '../../src/core/running.js';
 import { deriveCursors, resolveToday } from '../../src/core/schedule.js';
 import { buildCalendar, projectNextBoss } from '../../src/core/calendar.js';
@@ -243,7 +243,6 @@ test('changing the running days leaves past weeks judged by the old days', () =>
   const log = [run('2027-01-05', 'skill', 1, 3.6), run('2027-01-09', 'long', 1, 4.4)];
   const moved = changeRunDays(season(), { skill: 3, long: 0 }, '2027-01-11');
   assert.equal(changeRunDays(moved, { skill: 4, long: 0 }, '2027-01-11').dayChanges.length, 1, 'one entry a day');
-  assert.equal(changeRunDays(season(), { skill: 3, long: 0 }, START).dayChanges.length, 0);
   const days = buildCalendar({ sessions: log, meta: {} }, withSeason(program, moved), { from: START, to: '2027-01-17', today: '2027-01-11' });
   const runs = days.flatMap((d) => d.entries.filter((e) => e.track === 'run' && !e.optional).map((e) => [d.date, e.status]));
   assert.deepEqual(runs, [['2027-01-05', 'completed'], ['2027-01-09', 'completed'], ['2027-01-13', 'projected'], ['2027-01-17', 'projected']]);
@@ -309,9 +308,22 @@ test('a pain answer counts for its own run, whenever it is given', () => {
 });
 
 test('days changed after this week’s long run start next week', () => {
-  const s = changeRunDays(season({ days: { skill: 6, long: 2 } }), { skill: 1, long: 5 }, '2027-01-06');
-  const days = buildCalendar({ sessions: [run('2027-01-05', 'long', 1, 4.4)], meta: {} }, withSeason(program, s), { from: '2027-01-06', to: '2027-01-17', today: '2027-01-06' });
-  assert.deepEqual(days.flatMap((d) => d.entries.filter((e) => e.key === 'run:long').map(() => d.date)), ['2027-01-15']);
+  // Changed the day after, the same evening, and on the season's first day.
+  for (const [changed, startedAt] of [['2027-01-06', START], ['2027-01-05', START], ['2027-01-05', '2027-01-05']]) {
+    const s = changeRunDays(season({ startedAt, days: { skill: 6, long: 2 } }), { skill: 1, long: 5 }, changed);
+    const days = buildCalendar({ sessions: [run('2027-01-05', 'long', 1, 4.4)], meta: {} }, withSeason(program, s), { from: '2027-01-06', to: '2027-01-17', today: '2027-01-06' });
+    assert.deepEqual(days.flatMap((d) => d.entries.filter((e) => e.key === 'run:long').map(() => d.date)), ['2027-01-15']);
+  }
+});
+
+test('a run that kept to its target is not warned about; one that went past it is', () => {
+  const timed = resolveSeasonRun(S, 'long', 1);
+  assert.equal(keptToPlan(timed, { distanceKm: 4.4, durationSec: 31 * 60 }), true);
+  assert.equal(keptToPlan(timed, { distanceKm: 6, durationSec: 42 * 60 }), false);
+  const race = resolveSeasonRun(S, 'long', 6);
+  assert.equal(keptToPlan(race, { distanceKm: 5.1, durationSec: 1900 }), true);
+  assert.equal(keptToPlan(race, { distanceKm: 7, durationSec: 2700 }), false);
+  assert.equal(keptToPlan({ target: { km: 5 } }, { distanceKm: 5, durationSec: 1900 }), false, 'the old plan warns as before');
 });
 
 test('merging a backup into a new phone brings the season along; a season on the phone wins', () => {
