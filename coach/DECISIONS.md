@@ -21,7 +21,8 @@ from the first weight logged to that goal, on weights that can be loaded.
 - The rank on Today is the average of the lifts that have one.
 - The **ghost** is the last full week on the same line and machine. Heavier
   inside the rep range beats it, or more reps at that weight. One set in range
-  at the heavier weight is enough, and an extra set earns nothing. A light week
+  at the heavier weight is enough. A set short of the range sets no weight, and
+  sets beyond the plan change nothing. A light week
   has no ghost, so nothing pushes the athlete to go hard in it.
 
 No prescription changed.
