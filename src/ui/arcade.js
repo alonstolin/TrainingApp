@@ -94,8 +94,12 @@ export function goalSheet(lift) {
         label: 'Save goal',
         variant: 'primary',
         onSelect: () => {
-          // Saved as it was, the goal keeps its increment, and so its ranks.
           const same = lift.goal?.weightKg === draft.weightKg && lift.goal.reps === draft.reps;
+          if (bestOf(lift.rows, draft.reps) >= draft.weightKg && !same) {
+            toast('You have already lifted that. Pick a higher goal.');
+            return;
+          }
+          // Saved as it was, the goal keeps its increment, and so its ranks.
           store.setStrengthGoal(lift.key, { ...draft, increment: (same && lift.goal.increment) || lift.increment });
           toast(`Goal set: ${kgFor(draft.weightKg, draft.reps, lift.unit)}`, { kind: 'good' });
         },

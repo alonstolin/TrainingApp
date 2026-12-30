@@ -175,7 +175,7 @@ export function raceResult(sets, ghostSets, repMin, planned = Infinity) {
 /**
  * One line of a workout against its ghost, or null when there is nothing to
  * race: a first time, a light week, or an exercise without reps. `result` stays
- * null until every set the program asked for is done.
+ * null until every set the program asked for is done or deleted.
  */
 export function race(index, program, session, entry) {
   if (session.programRef.isDeload || !['weight_reps', 'reps'].includes(getExercise(entry.exerciseId).metric)) return null;
@@ -185,7 +185,9 @@ export function race(index, program, session, entry) {
   const line = session.prescriptionSnapshot?.entries?.[session.entries.indexOf(entry)];
   const sets = askedSets(ghost);
   const planned = line?.plannedSets?.length ?? sets.length;
-  const enough = doneSets(entry.sets).length >= planned;
+  // With a planned set deleted, the line is over once nothing is left to do.
+  const done = doneSets(entry.sets).length;
+  const enough = done >= planned || (done > 0 && entry.sets.every((s) => s.done));
   return { ghost: { date: ghost.date, sets }, result: enough ? raceResult(entry.sets, sets, repMin, planned) : null };
 }
 
