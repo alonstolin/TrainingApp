@@ -18,7 +18,7 @@
 import { addDays, dayOfWeek, daysBetween, trainingDate, startOfWeek } from './dates.js';
 import { deriveCursors, mesoState, thursdayRest } from './schedule.js';
 import { corePhaseFor } from './prescribe.js';
-import { isPlanRun, seasonSlotLabel, seasonPosition, forecastRun, runDaysOn, justRan } from './running.js';
+import { isPlanRun, seasonSlotLabel, seasonPosition, forecastRun, runDaysOn, openSlots } from './running.js';
 import { easyPaceSecPerKm } from './stats.js';
 
 const trackOf = (key) =>
@@ -172,8 +172,8 @@ export function buildCalendar(state, program, range) {
       // faintly rather than hidden — the cursor already moved on, but seeing the
       // gap is the point of looking back at a calendar.
       const doneTracks = actual.map((s) => s.kind);
-      for (const slot of program.season ? pastSlots(program, slots, date) : slots) {
-        if (slot.optional || justRan(simRuns, program, slot.key, date)) continue;
+      for (const slot of program.season ? openSlots(simRuns, program, pastSlots(program, slots, date), date) : slots) {
+        if (slot.optional) continue;
         const track = trackOf(slot.key);
         const idx = doneTracks.indexOf(track);
         if (idx >= 0) {
@@ -195,8 +195,7 @@ export function buildCalendar(state, program, range) {
       // ---- forecast: today's remaining slots, then every future day
       const budget = isToday ? settledToday.map((s) => s.kind) : [];
 
-      for (const slot of slots) {
-        if (justRan(simRuns, program, slot.key, date)) continue;
+      for (const slot of openSlots(simRuns, program, slots, date)) {
         const track = trackOf(slot.key);
 
         if (isToday) {

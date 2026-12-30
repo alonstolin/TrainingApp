@@ -29,7 +29,7 @@ import { dayOfWeek, addDays, daysBetween, trainingDate, startOfWeek } from './da
 import { resolveSession, weekModifier } from './prescribe.js';
 import { getExercise } from '../program/exercises.js';
 import { isPlanSession } from './plans.js';
-import { isPlanRun, seasonPosition, justRan } from './running.js';
+import { isPlanRun, seasonPosition, openSlots } from './running.js';
 
 const LOOKBACK_CAP_DAYS = 60; // ceiling on the missed-slot walk
 
@@ -411,7 +411,7 @@ export function resolveToday(state, program, today = trainingDate()) {
 
   const resume = sessions.find((s) => s.status === 'in_progress') ?? null;
   const doneToday = sessions.filter((s) => s.date === today && isSettled(s));
-  const slots = (program.weekTemplate[dayOfWeek(today)] ?? []).filter((s) => !justRan(sessions, program, s.key, today));
+  const slots = openSlots(sessions, program, program.weekTemplate[dayOfWeek(today)] ?? [], today);
 
   /**
    * A calendar slot resolves to what the CURSOR says, not what the calendar says.

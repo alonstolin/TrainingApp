@@ -1244,7 +1244,7 @@ function mountRun(screen, session, ctx) {
         { km: draft.distanceKm, date: session.date, sessionId: session.id },
         { today: session.date, priorInjury: meta.priorLowerLimbInjury === true },
       );
-      const warnings = seasonWarnings(load, snap, draft);
+      const warnings = seasonWarnings(load, snap, draft, { priorInjury: meta.priorLowerLimbInjury === true });
       if (warnings.length) {
         openSheet({
           title: 'That is a bigger jump than planned',

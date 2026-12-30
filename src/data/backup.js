@@ -123,7 +123,7 @@ export async function importBackup(raw, mode = 'merge') {
   }
 
   const replace = mode === 'replace';
-  const meta = replace ? incoming.meta : mergeMeta(current.meta, incoming.meta);
+  const meta = replace ? incoming.meta : mergeMeta(current.meta, incoming.meta, current.sessions);
   const routes = replace ? incoming.routes : unionById(current.routes, incoming.routes);
   const machines = replace ? incoming.machines : unionById(current.machines, incoming.machines);
   // A backup from before programs existed must not take the programs away: they

@@ -11,7 +11,7 @@
  * schedule, the calendar and the run screen read both plans the same way.
  */
 
-import { daysBetween, startOfWeek, trainingDate } from './dates.js';
+import { addDays, daysBetween, startOfWeek, trainingDate } from './dates.js';
 import { SPIKE_LIMIT } from './progression.js';
 import {
   WARM_UP_WEEKS, SEASON_WEEKS, BETWEEN_SEASONS, AFTER_A_BREAK, EXTRA_RUN, painRun, SPEED_GOAL_SEC, DISTANCE_RUNGS,
@@ -134,7 +134,7 @@ export function seasonPosition(sessions, program, today = trainingDate()) {
   );
   // A cleared season stays cleared; a break only makes its runs shorter.
   const end = program.runPlan.length;
-  if (beaten.has(end)) return { week: end + 1, reason: pain ? 'pain' : back ? 'gap' : null, easyOnly: pain, buildKm: null };
+  if (beaten.has(end)) return { week: end + 1, reason: back ? 'gap' : pain ? 'pain' : null, easyOnly: pain, buildKm: null };
 
   const steppedBack = back > 0 && week > 1;
   week = Math.max(1, week - back);
@@ -177,13 +177,31 @@ export function forecastRun(program, variant, position, date, pace) {
  * two days before, in any plan, or earlier that week. One a week is the plan,
  * whichever day it was done and whichever day it is set for now.
  */
-export function justRan(sessions, program, key, date) {
-  const { season } = program;
-  if (!season || !key.startsWith('run:')) return false;
+function justRan(sessions, season, key, date) {
   return completedRuns(sessions).some((s) => {
     const age = daysBetween(s.date, date);
     if (s.variant !== key.split(':')[1] || age < 1) return false;
     return age <= 2 || (s.programRef?.runSeason === season.id && startOfWeek(s.date) === startOfWeek(date));
+  });
+}
+
+/**
+ * A day's slots with its runs checked against the log. When this week's run of
+ * that kind is done, its day goes to the other kind if that one was displaced:
+ * a long run done on the skill day leaves the skill run for the long day.
+ */
+export function openSlots(sessions, program, slots, date) {
+  const { season } = program;
+  if (!season) return slots;
+  return slots.flatMap((slot) => {
+    if (!slot.key.startsWith('run:') || !justRan(sessions, season, slot.key, date)) return [slot];
+    const other = { 'run:long': 'skill', 'run:skill': 'long' }[slot.key];
+    if (!other) return [];
+    const monday = startOfWeek(date);
+    const itsDay = (runDaysOn(season, date)[other] + 6) % 7;
+    const displaced = itsDay < daysBetween(monday, date) && addDays(monday, itsDay) >= season.startedAt;
+    const rested = !completedRuns(sessions).some((s) => s.date < date && daysBetween(s.date, date) < 2);
+    return displaced && rested && !justRan(sessions, season, `run:${other}`, date) ? [{ key: `run:${other}` }] : [];
   });
 }
 
@@ -262,12 +280,13 @@ export function resolveSeasonRun(program, variant, week, position = {}) {
  * light week the next one always looks like a jump, and a planned step can pass
  * 10% by a little. Anything else, or a run past its target, still warns.
  */
-export function seasonWarnings(warnings, prescription, run) {
+export function seasonWarnings(warnings, prescription, run, { priorInjury = false } = {}) {
   const { target, runSeason, runWeek, isWalkRun } = prescription ?? {};
   if (!runSeason || !target) return warnings;
   const kept = target.km ? run.distanceKm <= target.km * 1.05 : run.durationSec <= target.minutes * 60 * 1.1;
   if (!kept) return warnings;
-  const room = runWeek === 1 || isWalkRun ? FIRST_STEPS_ROOM : PACE_ROOM;
+  // With a previous lower-limb injury, 10% is a stop and gets no extra room.
+  const room = priorInjury ? 0 : runWeek === 1 || isWalkRun ? FIRST_STEPS_ROOM : PACE_ROOM;
   const spikes = warnings.filter((w) => w.kind === 'spike' && w.ratio > room);
   return spikes.length ? warnings : [];
 }

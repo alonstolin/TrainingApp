@@ -365,7 +365,32 @@ test('weeks without a long run step back too, and a break after the season makes
 
 test('merging a backup into a new phone brings the season along; a season on the phone wins', () => {
   assert.deepEqual(mergeMeta(DEFAULT_META, { ...DEFAULT_META, runSeason: season() }).runSeason, season());
-  assert.equal(mergeMeta({ ...DEFAULT_META, runSeason: season({ id: 'here' }) }, { ...DEFAULT_META, runSeason: season() }).runSeason.id, 'here');
+  const here = { ...DEFAULT_META, runSeason: season({ id: 'here' }) };
+  const backup = { ...DEFAULT_META, runSeason: season() };
+  const begun = { ...run('2027-01-09', 'long', 1, 4), programRef: { runSeason: 'here', runWeek: 1 } };
+  assert.equal(mergeMeta(here, backup, [begun]).runSeason.id, 'here');
+  assert.equal(mergeMeta(here, backup, []).runSeason.id, 'season-1', 'one with no runs yet gives way');
+  assert.equal(mergeMeta(here, DEFAULT_META, []).runSeason.id, 'here');
+});
+
+test('a long run done on the skill day leaves the skill run for the long day', () => {
+  const swapped = { sessions: [run('2027-01-12', 'long', 1, 4.4)], meta: {} };
+  const runsOf = (today) => buildCalendar(swapped, S, { from: '2027-01-13', to: '2027-01-19', today })
+    .flatMap((d) => d.entries.filter((e) => e.track === 'run' && !e.optional).map((e) => [d.date, e.key]));
+  assert.deepEqual(runsOf('2027-01-13'), [['2027-01-16', 'run:skill'], ['2027-01-19', 'run:skill']]);
+  const sat = resolveToday(swapped, S, '2027-01-16');
+  assert.deepEqual([sat.primary, ...sat.also].filter((c) => c?.track === 'run').map((c) => c.key), ['run:skill']);
+});
+
+test('after a cleared season, a break shortens the runs even when the last one hurt', () => {
+  const pos = seasonPosition([run('2027-03-27', 'long', 12, 5, { pain: 'yes' })], S, '2027-04-25');
+  assert.equal(resolveSeasonRun(S, 'long', pos.week, pos).target.minutes, 33);
+  assert.equal(pos.easyOnly, true);
+});
+
+test('with a previous injury the 10% warning keeps its place', () => {
+  const second = resolveSeasonRun(S, 'long', 2);
+  assert.equal(seasonWarnings([{ kind: 'spike', ratio: 1.12 }], second, { distanceKm: 4.6, durationSec: 33 * 60 }, { priorInjury: true }).length, 1);
 });
 
 test('the review names the season week and counts every run', () => {

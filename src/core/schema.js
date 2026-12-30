@@ -243,7 +243,9 @@ export { unionById };
  * imported session points at (its gym, its program log, a custom exercise) has
  * to come along, or that session arrives with dangling references.
  */
-export function mergeMeta(current, incoming) {
+export function mergeMeta(current, incoming, sessions = []) {
+  // A season nobody has run in yet gives way to the one that comes with its runs.
+  const begun = sessions.some((s) => s.programRef?.runSeason && s.programRef.runSeason === current.runSeason?.id);
   return {
     ...current,
     startDate: current.startDate ?? incoming.startDate,
@@ -257,7 +259,7 @@ export function mergeMeta(current, incoming) {
     programLogs: unionById(current.programLogs, incoming.programLogs),
     // Null is a choice too (the original program) once this phone has logs.
     activeLogId: current.activeLogId ?? (current.programLogs?.length ? null : (incoming.activeLogId ?? null)),
-    runSeason: current.runSeason ?? incoming.runSeason ?? null,
+    runSeason: (begun ? current.runSeason : incoming.runSeason) ?? current.runSeason ?? null,
   };
 }
 
