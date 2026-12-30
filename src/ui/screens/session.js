@@ -31,6 +31,7 @@ import { machineThumb, machineSheet } from '../machines.js';
 import { planPrescription } from '../planentry.js';
 import { seasonWarnings } from '../../core/running.js';
 import { runSteps } from '../todayparts.js';
+import { announceClear, raceNews, runRankNews } from '../arcade.js';
 import { navigate } from '../../router.js';
 
 // ---------------------------------------------------------------------------
@@ -476,6 +477,7 @@ function finishFlow(session, { onDone }) {
         onSelect: () => {
           store.completeSession(session.id, { feeling });
           stopRest();
+          if (isPlanSession(session)) announceClear(session);
           toast('Session logged', { kind: 'good' });
           onDone();
         },
@@ -884,7 +886,7 @@ function mountLift(screen, session, ctx) {
                 }
               }
 
-              undoToast(`Set ${idx + 1} logged`, () => {
+              undoToast(`Set ${idx + 1} logged${plan ? raceNews(session, entry) : ''}`, () => {
                 store.unlogSet(session.id, entry.entryId, current.setId);
                 stopRest();
                 activeEntry = session.entries.indexOf(entry);
@@ -1262,9 +1264,9 @@ function mountRun(screen, session, ctx) {
       s.run = { ...draft };
     });
     void viaFinish;
-    store.completeSession(session.id, {});
+    const news = runRankNews(() => store.completeSession(session.id, {}));
     const p = paceSecPerKm(draft.distanceKm, draft.durationSec);
-    toast(`${draft.distanceKm.toFixed(1)}km logged · ${formatPace(p)}`, { kind: 'good' });
+    toast(`${draft.distanceKm.toFixed(1)}km logged · ${formatPace(p)}${news}`, { kind: 'good' });
     ctx.onDone();
   }
 

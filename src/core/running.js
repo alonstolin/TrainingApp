@@ -13,11 +13,10 @@
 
 import { daysBetween, startOfWeek, trainingDate } from './dates.js';
 import { SPIKE_LIMIT } from './progression.js';
+import { RANKS } from './ranks.js';
 import {
   WARM_UP_WEEKS, SEASON_WEEKS, BETWEEN_SEASONS, AFTER_A_BREAK, EXTRA_RUN, painRun, SPEED_GOAL_SEC, DISTANCE_RUNGS,
 } from '../program/running.js';
-
-export const RUNNING_RANKS = ['Iron', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Legend'];
 
 /** Days off after which the plan steps back one week, and then two. */
 const GAP_DAYS = 10;
@@ -299,12 +298,12 @@ export function painQuestion(sessions, season, today = trainingDate()) {
 
 /** Where a value stands on eight rungs. `reached` compares a value with a rung. */
 function onLadder(rungs, value, reached) {
-  const steps = rungs.map((at, i) => ({ rank: RUNNING_RANKS[i], at, reached: value != null && reached(value, at) }));
+  const steps = rungs.map((at, i) => ({ rank: RANKS[i], at, reached: value != null && reached(value, at) }));
   const held = steps.filter((s) => s.reached).length - 1;
   const next = steps[held + 1] ?? null;
   const from = steps[held]?.at;
   const progress = !next ? 1 : held < 0 ? 0 : Math.max(0, Math.min(1, (value - from) / (next.at - from)));
-  return { rank: held < 0 ? null : RUNNING_RANKS[held], steps, next, progress, value };
+  return { rank: held < 0 ? null : RANKS[held], steps, next, progress, value };
 }
 
 const isBossRun = (s) => !!s.prescriptionSnapshot?.isBoss;
@@ -325,7 +324,7 @@ export function speedLadder(sessions, goalSec = SPEED_GOAL_SEC) {
   if (start == null) return null;
   // Already past the goal: the ladder is over until a harder goal is set.
   const goal = Math.min(goalSec, start);
-  const rungs = RUNNING_RANKS.map((_, i) => Math.round(start - ((start - goal) * i) / (RUNNING_RANKS.length - 1)));
+  const rungs = RANKS.map((_, i) => Math.round(start - ((start - goal) * i) / (RANKS.length - 1)));
   const best = Math.min(start, ...runs.filter(isBossRun).map(fiveK));
   return onLadder(rungs, best, (v, at) => v <= at);
 }

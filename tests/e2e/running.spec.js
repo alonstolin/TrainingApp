@@ -136,12 +136,19 @@ test('a boss is raced from Today, shows on the calendar, and moves the 5K ladder
   await page.locator('[data-pick-route]').click();
   await expect(page.locator('[data-route-card]')).toContainText('Long way · 5.3');
   expect(await read(page, (store) => store.activeSession().run.distanceKm)).toBe(5);
-  await read(page, async (store) => {
-    const s = store.activeSession();
-    store.updateSession(s.id, (x) => { x.run = { ...x.run, distanceKm: 5, durationSec: 1900 }; });
-    store.completeSession(s.id);
-    await store.flush();
-  });
+  await page.locator('.stepper').nth(1).locator('.stepper-value').click();
+  await page.locator('.sheet .numfield').fill('31');
+  await pick(page, /^Set$/);
+  await page.locator('button', { hasText: 'Log run' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Rank up: Gold, 5K time');
+
+  // The rank shows beside the strength rank, and its ladder opens from the Ranks screen.
+  await expect(page.locator('[data-run-rank]')).toContainText('5K time: Gold');
+  await page.locator('[data-rank-panel]').click();
+  await page.locator('[data-ranks="running"] [data-ladder="speed"]').click();
+  await expect(page.locator('.sheet .ladder-rung[data-state="here"]')).toContainText('Gold');
+  await expect(page.locator('.sheet .ladder-rung').first()).toContainText('27:30');
+  await pick(page, 'Close');
 
   await page.goto('./#/progress');
   await page.locator('[data-log-filter] .chip', { hasText: 'Running' }).click();

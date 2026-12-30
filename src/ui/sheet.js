@@ -48,7 +48,7 @@ function attachDragToDismiss({ sheet, backdrop, handle, dismiss }) {
     sheet.style.transform = px ? `translateY(${px}px)` : '';
     const height = sheet.offsetHeight || 1;
     const fade = 1 - Math.min(1, px / height) * 0.85;
-    backdrop.style.backgroundColor = `rgba(0, 0, 0, ${(0.6 * fade).toFixed(3)})`;
+    backdrop.style.backgroundColor = `rgba(8, 3, 30, ${(0.72 * fade).toFixed(3)})`;
   };
 
   const settle = () => {
@@ -222,7 +222,7 @@ export function openSheet({ title, subtitle, content, actions = [] }) {
     sheet.classList.remove('sheet--dragging', 'sheet--entering', 'sheet--settling');
     sheet.classList.add('sheet--closing');
     sheet.style.transform = `translateY(${sheet.offsetHeight || 600}px)`;
-    backdrop.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+    backdrop.style.backgroundColor = 'rgba(8, 3, 30, 0)';
     setTimeout(teardown, 220);
   }
 

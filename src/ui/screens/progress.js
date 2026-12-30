@@ -11,11 +11,11 @@ import {
 } from '../../core/stats.js';
 import { corePhaseFor } from '../../core/prescribe.js';
 import { formatPace } from '../../core/progression.js';
-import { speedLadder, distanceLadder } from '../../core/running.js';
-import { formatDate, formatRelativeDate, formatDuration, trainingDate } from '../../core/dates.js';
+import { formatDate, formatRelativeDate, trainingDate } from '../../core/dates.js';
 import { attendanceLedger, blockShortfall } from '../../core/attendance.js';
 import { projectGoalDate } from '../../core/calendar.js';
 import { longestRecentRunKm } from '../../core/schedule.js';
+import { runRows } from '../arcade.js';
 import { planProgress } from '../planprogress.js';
 import { navigate } from '../../router.js';
 
@@ -114,29 +114,6 @@ function tenKHeadline(state) {
           ? `Projected: ${formatRelativeDate(projection.date)} · ${projection.weeksAway} week${projection.weeksAway === 1 ? '' : 's'} away if the plan holds`
           : 'No projected date yet.',
     }),
-  );
-}
-
-/** Where the two running goals stand: 5 km time, then the long run. */
-function runningHeadlines(state) {
-  const card = (key, title, ladder, show, empty) =>
-    el('div.chart-card', { dataset: { ladder: key } },
-      el('div.eyebrow', { text: title }),
-      ladder?.rank
-        ? el('div.row-between', { style: { alignItems: 'baseline', margin: '0.3rem 0 0.5rem' } },
-            el('div.hero-title.num', { text: show(ladder.value) }),
-            el('span.small.dim', { text: ladder.rank }),
-          )
-        : null,
-      ladder?.rank ? el('div.weekbar-track', null, el('span.weekbar-done', { style: { width: `${ladder.progress * 100}%` } })) : null,
-      el('p.small.muted', {
-        style: { marginTop: '0.6rem' },
-        text: !ladder?.rank ? empty : ladder.next ? `Next: ${ladder.next.rank} at ${show(ladder.next.at)}` : 'Legend reached.',
-      }),
-    );
-  return el('div.stack', null,
-    card('speed', '5K time', speedLadder(state.sessions), formatDuration, 'Your first run of 5 km or more sets the start.'),
-    card('distance', 'Long run', distanceLadder(state.sessions), (km) => `${fmtWeight(km)} km`, 'Your first long run of 5 km sets the start.'),
   );
 }
 
@@ -638,7 +615,7 @@ export default function mountProgress(root) {
         { logFilter: '' },
       ),
     ]);
-    if (log === 'runs') append(screen, [el('div.stack-lg', null, store.runSeason() ? runningHeadlines(state) : tenKHeadline(state), runningTab(state.sessions))]);
+    if (log === 'runs') append(screen, [el('div.stack-lg', null, store.runSeason() ? el('div.stack', null, ...runRows()) : tenKHeadline(state), runningTab(state.sessions))]);
     else if (log === 'old') {
       // Its weeks stop counting the day the first structured program began, or
       // every week since would read as missed.

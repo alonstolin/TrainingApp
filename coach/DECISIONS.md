@@ -30,7 +30,8 @@ in the original program.
   A skill run is dropped the day after a long run, not moved.
 - **Ladders:** 5 km time from races only, Legend at 27:30; and the weekly long
   run up to 10 km, credited only up to 110% of the 30-day longest. Attendance
-  and extra kilometres earn nothing.
+  and extra kilometres earn nothing. They use the strength ranks' names and
+  show beside the strength rank, not mixed into its average.
 
 **Basis:** the athlete's decision, 2026-12-30. The order follows a 26-week
 trial in untrained adults (PMC10794323), where raising intensity after a base
@@ -39,6 +40,32 @@ faster running before the 10K and three months of steady running
 (`research/running.md`), which was set for a goal of distance only. Higher
 effort did go with more injuries in novices (Kluitenberg 2016), hence the small
 doses. The minutes and rungs are planning, not something a study tested.
+
+## 2026-12-30 — Strength ranks: what earns one
+
+**What:** each weight lift in a structured program can have a goal, a weight
+for a number of reps that the athlete picks. Eight ranks, Iron to Legend, run
+from the first weight logged to that goal, on weights that can be loaded.
+
+- **Only the weight lifted moves a rank.** Workouts done, runs and extra sets
+  earn nothing. A rank never drops.
+- A set counts once it has the goal's reps. The start is the first full week,
+  because a light week is light on purpose, so there is no rank before it.
+- A lift is one exercise on one machine, so two machines have two goals and
+  two ranks. A barbell or dumbbell is one lift everywhere. An earlier program
+  counts too, since strength carries over. That is for ranks only: which
+  weight is filled in still follows the rule of 2026-12-26.
+- The rank on Today is the average of the lifts that have one.
+- The **ghost** is the last full week on the same line and machine. Heavier
+  inside the rep range beats it, or more reps at that weight. One set in range
+  at the heavier weight is enough. A set short of the range sets no weight, and
+  sets beyond the plan change nothing. A light week
+  has no ghost, so nothing pushes the athlete to go hard in it.
+
+No prescription changed.
+
+**Basis:** the athlete's decision, 2026-12-30: ranks are for feats of strength,
+towards a weight chosen per exercise.
 
 ## 2026-12-26 — Ready-made programs replace the custom one
 

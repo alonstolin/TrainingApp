@@ -719,7 +719,7 @@
 .map-follow {
   position: absolute; right: 10px; bottom: 10px; z-index: 500;
   min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--r-full);
-  background: rgba(13,13,13,0.85); color: var(--ink); border: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600;
+  background: rgba(19,10,51,0.85); color: var(--ink); border: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600;
 }
 .map-follow[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 

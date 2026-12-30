@@ -1,0 +1,148 @@
+/* The arcade look: a pixel typeface, square corners and hard edges over the
+   components, then the parts of the game itself. Loaded last. */
+
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('../assets/fonts/jersey-10.woff2') format('woff2');
+  font-display: block;
+}
+
+/* The face has one weight and draws small, so it is never thickened by the
+   browser and is set about a quarter larger than the system font. */
+.page-title, .hero-title, .sheet-title, .eyebrow, .section-label, .btn, .chip, .pill, .tabbar a, .exnav button,
+.exline h2, .stepper-num, .stepper-label, .setrow-idx, .stat-value, .stat-label, .rest-time, .bigtimer-face,
+.route-km, .lasttime-label, .boot-mark, .rankpanel-name, .ladder-name, .rankup-title, .stageclear-title, .ghost-title, .ghost-news, .gain {
+  font-family: var(--pixel);
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: 0.02em;
+}
+.page-title { font-size: 2.75rem; line-height: 1.05; }
+.hero-title { font-size: 2rem; line-height: 1.1; }
+.sheet-title { font-size: 1.75rem; line-height: 1.15; }
+.exline h2 { font-size: 1.625rem !important; font-weight: 400 !important; line-height: 1.1; }
+.eyebrow, .section-label, .lasttime-label, .stat-label, .stepper-label { font-size: 1rem; letter-spacing: 0.05em; line-height: 1.2; }
+.section-label, .eyebrow { color: var(--cyan); }
+.lasttime-label, .stepper-label { color: var(--ink-3); }
+.btn { font-size: 1.375rem; }
+.btn--sm { font-size: 1.1875rem; }
+.btn--xl { font-size: 1.75rem; }
+.chip, .exnav button { font-size: 1.1875rem; }
+.pill { font-size: 1rem; line-height: 1.2; }
+.tabbar a { font-size: 1rem; line-height: 18px; color: var(--ink-3); }
+/* These add up to --tabbar-h exactly: the rest timer is placed by it. */
+.tabbar .tab-ico { line-height: 18px; }
+
+/* Every tab has a colour of its own, and its screen's title wears it. */
+.tabbar a:nth-child(1), body { --tab: var(--gold); }
+.tabbar a:nth-child(2), body:has(.tabbar a:nth-child(2)[aria-current]) { --tab: var(--pink); }
+.tabbar a:nth-child(3), body:has(.tabbar a:nth-child(3)[aria-current]) { --tab: var(--cyan); }
+.tabbar a:nth-child(4), body:has(.tabbar a:nth-child(4)[aria-current]) { --tab: var(--good); }
+.tabbar a:nth-child(5), body:has(.tabbar a:nth-child(5)[aria-current]) { --tab: var(--deload); }
+.tabbar .tab-ico { color: var(--tab); }
+.tabbar a[aria-current='page'] { color: var(--tab); background: color-mix(in srgb, var(--tab) 20%, transparent); box-shadow: inset 0 3px 0 var(--tab); }
+.page-title { color: var(--tab); text-shadow: 3px 3px 0 color-mix(in srgb, var(--tab) 35%, var(--bg)); }
+.stepper-num, .stat-value { font-size: 2rem; line-height: 1.1; }
+.stepper--sm .stepper-num { font-size: 1.5rem; }
+.rest-time { font-size: 1.5rem; }
+.bigtimer-face { font-size: 4rem; line-height: 1; }
+.setrow-idx { font-size: 1.1875rem; }
+
+.weekline { padding-block: var(--sp-2); }
+.card, .hero, .listgroup, .stat, .chart-card, .rankpanel, .liftrow { border-width: 2px; }
+
+/* Bands of light behind the title, in whole steps like an old screen. */
+body { background: linear-gradient(180deg, #43208f 0 56px, #35197a 56px 112px, #281263 112px 168px, #1d0e4a 168px 224px, var(--bg) 224px) 0 var(--safe-top) no-repeat var(--bg); }
+/* The strip behind the clock continues the top band. */
+body::before { background: #43208f; }
+.card:not(.card--accent, .card--deload), .listgroup, .chart-card { border-color: color-mix(in srgb, var(--tab) 50%, var(--line)); }
+.stat:nth-child(4n + 1) { --stat: var(--gold); }
+.stat:nth-child(4n + 2) { --stat: var(--pink); }
+.stat:nth-child(4n + 3) { --stat: var(--cyan); }
+.stat:nth-child(4n) { --stat: var(--good); }
+.stat { border-color: color-mix(in srgb, var(--stat) 60%, var(--line)); }
+.stat-value { color: var(--stat, var(--ink)); }
+/* The next workout, at sunset. */
+.hero {
+  --ink-3: #eadcff;
+  --ink-4: #eadcff;
+  background: linear-gradient(180deg, #35177a 0 34%, #551a8a 34% 58%, #7a1c8c 58% 80%, #9c2180 80%);
+  border-color: var(--pink);
+}
+.hero .eyebrow { color: var(--gold); }
+
+/* The dark edge is an inset shadow, so it takes no room from the layout. */
+.btn--primary { box-shadow: inset 0 -5px 0 #1b3fae; }
+.btn--good { box-shadow: inset 0 -5px 0 #17855a; }
+.btn--primary[data-start-workout] { background: var(--gold); border-color: var(--gold); color: #141414; box-shadow: inset 0 -6px 0 var(--gold-dark); }
+/* Dark ink on the bright fills: white would not be readable on them. */
+.btn--good { color: #04150e; }
+.setrow--active .setrow-idx, .exnav button[aria-current='true'] { background: var(--gold); border-color: var(--gold); color: #1c1204; }
+.setrow--active { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, var(--surface)); }
+.setrow--done { background: color-mix(in srgb, var(--good) 20%, var(--surface)); border-color: color-mix(in srgb, var(--good) 60%, var(--line)); }
+.stepper button { color: var(--pink); }
+.stepper button:last-child { color: var(--good); }
+.stepper button:active { color: var(--ink); }
+/* Dark on the green of a finished rest. */
+.rest-bar--done .btn { color: #04150e; border-color: currentColor; }
+.toast { border: 2px solid var(--cyan); }
+.toast--good { border-color: var(--good); }
+.toast--bad { border-color: var(--bad); }
+.toast button { color: var(--cyan); }
+.sheet { border-top: 4px solid var(--pink); }
+/* sheet.js fades this same colour while a sheet is dragged. */
+.sheet-backdrop { background: rgba(8, 3, 30, 0.72); }
+.mesostrip span { height: 8px; }
+.mesostrip span[data-state='done'] { background: var(--good); }
+.mesostrip span[data-state='current'] { background: var(--gold); }
+.lasttime:not(.lasttime--none) { border-left-color: var(--cyan); }
+.sprite { display: block; flex: 0 0 auto; }
+.gain { color: var(--gold); font-size: 1.25rem; line-height: 1.2; }
+
+/* ---- Ranks -------------------------------------------------------------- */
+
+.rankpanel, .liftrow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  width: 100%;
+  text-align: left;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border-style: solid;
+  border-color: var(--line-strong);
+}
+.liftrow:has(.gain) { border-color: var(--gold); border-style: dashed; }
+.rankpanel > .grow, .liftrow > .grow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.rankpanel-name { font-size: 2.125rem; line-height: 1; }
+
+.blocks { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; margin: 3px 0; }
+.blocks > span { height: 10px; background: var(--bg); }
+
+.ladder { display: grid; gap: 2px; }
+.ladder-rung { display: flex; align-items: center; gap: var(--sp-3); padding: 3px var(--sp-3); border: 2px solid transparent; }
+.ladder-rung[data-state='here'] { border-color: var(--gold); background: var(--surface-3); }
+.ladder-rung[data-state='ahead'] .sprite { opacity: 0.45; }
+.ladder-name { font-size: 1.375rem; line-height: 1.1; }
+
+.stageclear { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4); background: linear-gradient(180deg, #35177a 0 30%, #2d1e68 30%); border: 3px solid var(--gold); }
+.stageclear-title { font-size: 2rem; line-height: 1.1; color: var(--gold); }
+.rankup { display: grid; justify-items: center; gap: var(--sp-1); text-align: center; border: 3px solid; padding: var(--sp-4); background: var(--surface-2); }
+.rankup .sprite { animation: rankup 0.5s steps(6); }
+.rankup-title { font-size: 2rem; line-height: 1.1; }
+@keyframes rankup { 0% { transform: scale(0.4); } 60% { transform: scale(1.15); } }
+
+/* ---- Ghost -------------------------------------------------------------- */
+
+.ghost { display: grid; gap: var(--sp-1); padding: var(--sp-3); background: var(--surface); border: 2px solid var(--line-strong); }
+.ghost[data-ghost='beaten'] { border-color: var(--gold); }
+.ghost[data-ghost='beaten'] .ghost-news { color: var(--gold); }
+.ghost-title { font-size: 1.1875rem; line-height: 1.1; color: var(--ghost); }
+.ghost-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 76px; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.ghost-row > :last-child { text-align: right; }
+.ghost-row--ghost { color: var(--ghost); margin-top: var(--sp-1); }
+.ghost-track { height: 10px; background: var(--surface-3); }
+.ghost-track > span { display: block; height: 100%; background: #35b6e0; }
+.ghost-row--you .ghost-track > span { background: var(--gold); }
+.ghost-news { font-size: 1.1875rem; line-height: 1.2; }
+.ghost .lasttime { padding: 0; background: none; border: none; }
