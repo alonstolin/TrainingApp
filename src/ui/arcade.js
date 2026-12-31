@@ -7,8 +7,9 @@ import { toast } from './toast.js';
 import { rankBadge, rankColour, rankGlow, ghostSprite } from './sprites.js';
 import * as store from '../data/store.js';
 import { RANKS, programLifts, overallRank, suggestGoal, bestOf, race, workoutFeats } from '../core/ranks.js';
+import { speedLadder, distanceLadder } from '../core/running.js';
 import { activeLog } from '../core/plans.js';
-import { formatRelativeDate } from '../core/dates.js';
+import { formatRelativeDate, formatDuration } from '../core/dates.js';
 import { navigate } from '../router.js';
 
 const goalsOf = (state) => state.meta.strengthGoals ?? {};
@@ -42,6 +43,9 @@ export const unranked = (lifts) =>
       : 'Finish a workout, then set your goal weights.';
 
 export function rankPanel() {
+  const running = store.runSeason() ? runLadders().filter((l) => l.rank) : [];
+  // Beside the strength rank, never mixed into it: they are different feats.
+  const runs = running.length ? el('span.small', { dataset: { runRank: '' }, text: running.map((l) => `${l.name}: ${l.rank}`).join(' · ') }) : null;
   const lifts = currentLifts();
   const overall = overallRank(lifts);
   const open = () => navigate('/ranks');
@@ -52,6 +56,7 @@ export function rankPanel() {
         el('span.grow', null,
           el('span.rankpanel-name', { text: 'No rank yet' }),
           el('span.small.muted', { text: unranked(lifts) }),
+          runs,
         ),
       ),
       open,
@@ -68,6 +73,7 @@ export function rankPanel() {
         closest
           ? el('span.small', { text: `Next: ${closest.name}, ${kgFor(closest.rank.next.weightKg, closest.reps, closest.unit)} for ${closest.rank.next.name}` })
           : el('span.small', { text: overall.reached === overall.goals ? 'Every goal reached. Set a higher one.' : 'Your other goals start with a full week’s set at their reps.' }),
+        runs,
       ),
     ),
     open,
@@ -111,6 +117,18 @@ export function goalSheet(lift) {
   });
 }
 
+/** Every rank and what it takes, the goal on top. `here` is the place of the rank held. */
+const ladderRungs = (rungs, here) =>
+  el('div.ladder', { dataset: { ladder: '' } },
+    ...rungs.map((r, i) =>
+      el('div.ladder-rung', { dataset: { state: i === here ? 'here' : i < here ? 'done' : 'ahead' } },
+        rankBadge(r.name, 40),
+        el('span.ladder-name.grow', { text: r.name, style: { color: rankColour(r.name) } }),
+        el('span.num', { text: r.text }),
+      ),
+    ).reverse(),
+  );
+
 /** One lift's ladder: every rank and the weight it takes, the goal on top. */
 export function ladderSheet(lift) {
   const { rank } = lift;
@@ -118,21 +136,67 @@ export function ladderSheet(lift) {
     title: lift.name,
     subtitle: rank ? `Best ${kgFor(rank.best, lift.reps, lift.unit)}` : `Your first set of ${lift.reps} reps in a full week puts you on the ladder.`,
     content: rank
-      ? el('div.ladder', { dataset: { ladder: '' } },
-          ...rank.steps.map((s, i) =>
-            el('div.ladder-rung', { dataset: { state: i === rank.rank ? 'here' : i < rank.rank ? 'done' : 'ahead' } },
-              rankBadge(s.name, 40),
-              el('span.ladder-name.grow', { text: s.name, style: { color: rankColour(s.name) } }),
-              el('span.num', { text: `${fmtWeight(s.weightKg)} ${lift.unit}` }),
-            ),
-          ).reverse(),
-        )
+      ? ladderRungs(rank.steps.map((s) => ({ name: s.name, text: `${fmtWeight(s.weightKg)} ${lift.unit}` })), rank.rank)
       : null,
     actions: [
       { label: 'Change goal', variant: 'primary', onSelect: () => goalSheet(lift) },
       { label: 'Close', variant: 'ghost' },
     ],
   });
+}
+
+// ---------------------------------------------------------------------------
+// Running
+// ---------------------------------------------------------------------------
+
+const km = (v) => `${fmtWeight(v)} km`;
+
+/** Where the two running goals stand: 5 km time, then the long run. */
+export function runLadders() {
+  const { sessions } = store.getState();
+  return [
+    { key: 'speed', name: '5K time', show: formatDuration, empty: 'Your first run of 5 km or more sets the start.', rule: 'Only a boss race climbs this ladder.', ...speedLadder(sessions) },
+    { key: 'distance', name: 'Long run', show: km, empty: 'Your first long run of 5 km sets the start.', rule: 'A long run counts up to 10% past your longest in the last 30 days.', ...distanceLadder(sessions) },
+  ];
+}
+
+/** One row for each running goal; a tap shows its ladder. */
+export const runRows = () =>
+  runLadders().map((l) =>
+    onTap(
+      el('button.liftrow', { type: 'button', dataset: { ladder: l.key }, style: l.rank ? rankGlow(l.rank, 78) : {} },
+        l.rank ? rankBadge(l.rank, 56) : null,
+        el('span.grow', null,
+          el('span.listitem-title', { text: l.rank ? `${l.name} · ${l.rank}` : l.name }),
+          l.rank ? blocks(l.progress, rankColour(l.rank)) : null,
+          el('span.row-between.small', null,
+            el('span.muted', { text: !l.rank ? l.empty : l.next ? `Next: ${l.next.rank} at ${l.show(l.next.at)}` : 'Goal reached' }),
+            l.rank ? el('span.num', { text: l.show(l.value) }) : null,
+          ),
+        ),
+      ),
+      () =>
+        openSheet({
+          title: l.name,
+          subtitle: `${l.rank ? `Best ${l.show(l.value)}. ` : `${l.empty} `}${l.rule}`,
+          content: l.steps ? ladderRungs(l.steps.map((s) => ({ name: s.rank, text: l.show(s.at) })), l.steps.findLastIndex((s) => s.reached)) : null,
+          actions: [{ label: 'Close', variant: 'ghost' }],
+        }),
+    ),
+  );
+
+/** Logs a run through `complete`, and says which running ranks it raised. */
+export function runRankNews(complete) {
+  if (!store.runSeason()) {
+    complete();
+    return '';
+  }
+  const before = runLadders();
+  complete();
+  return runLadders()
+    .filter((l, i) => l.rank && RANKS.indexOf(l.rank) > RANKS.indexOf(before[i].rank))
+    .map((l) => ` · Rank up: ${l.rank}, ${l.name}`)
+    .join('');
 }
 
 // ---------------------------------------------------------------------------

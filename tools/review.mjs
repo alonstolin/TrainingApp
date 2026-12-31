@@ -29,6 +29,7 @@ import { startOfWeek, addDays, daysBetween, formatDuration, trainingDate } from 
 import { PROGRAMS, CURRENT_PROGRAM, getExercise, MAIN_LIFTS, MUSCLE_LABELS } from '../src/program/index.js';
 import { setIncrementOverrides, setCustomExercises, setPackExercises } from '../src/program/exercises.js';
 import { withoutPlanSessions, logIdOf, planCursor, findProgram, logProgress, activeLog } from '../src/core/plans.js';
+import { withSeason, seasonWarnings } from '../src/core/running.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -145,10 +146,16 @@ const flagIt = (kind, text) => {
 // ---------------------------------------------------------------------------
 
 const cursors = deriveCursors(sessions, program, { meta, today });
+// Beside a structured program the running season is the plan the runs follow.
+const runningSeason = activeLog(meta) ? meta.runSeason : null;
+const runProgram = withSeason(program, runningSeason);
+const runWeek = deriveCursors(sessions, runProgram, { meta, today }).run.week;
+const runWeekLabel = runningSeason ? `running season: ${(runProgram.runPlan[runWeek - 1] ?? runProgram.runMaintenance).label.toLowerCase()}` : `run week ${runWeek}`;
+const runCount = (variants) => completed.filter((s) => s.kind === 'run' && variants.includes(s.variant)).length;
 lines.push(`# Coaching review — ${today}`);
 p(`Period **${since} → ${today}** (${weeksIn} week${weeksIn === 1 ? '' : 's'}) · program v${program.version} · ${period.length} completed sessions, ${skipped.length} skipped · export ${path.basename(file)}`);
 p(
-  `Block **${cursors.mesocycle}, week ${cursors.weekInMeso} of ${cursors.blockLength}** (${cursors.role}, clock: ${cursors.mesoSource}) · run week **${cursors.run.week}** · ${cursors.lift.completed} lifts, ${cursors.run.longCompleted} long / ${cursors.run.easyCompleted} easy runs, ${cursors.core.completed} core sessions all-time` +
+  `Block **${cursors.mesocycle}, week ${cursors.weekInMeso} of ${cursors.blockLength}** (${cursors.role}, clock: ${cursors.mesoSource}) · **${runWeekLabel}** · ${cursors.lift.completed} lifts, ${runCount(['long'])} long / ${runCount(['easy', 'skill'])} other runs, ${cursors.core.completed} core sessions all-time` +
     (meta.v3StartedAt ? ` · v3 since ${meta.v3StartedAt.date}${meta.v3StartedAt.deloadFirst ? ' (entered through a deload)' : ''}` : '') +
     (meta.priorLowerLimbInjury === true ? ' · **previous lower-limb injury: yes** (hold rules are stops)' : meta.priorLowerLimbInjury === false ? ' · previous injury: no' : ' · previous injury: not answered'),
 );
@@ -550,22 +557,24 @@ const runRows = [];
 const weeklyFlagged = new Set();
 for (const r of runs) {
   const s = sessions.find((x) => x.id === r.sessionId);
+  const inSeason = !!s?.programRef?.runSeason;
   const wk = s?.programRef?.runWeek;
   // The plan the session ACTUALLY ran under: a v2 run must not be judged
   // against v3's ladder, and a run with no recorded week has no target at all
   // rather than being shown the post-10K maintenance line.
   const ranUnder = PROGRAMS[s?.programRef?.version] ?? program;
   const target = wk == null ? null : (ranUnder.runPlan.find((w) => w.week === wk) ?? ranUnder.runMaintenance)?.[r.variant];
-  const targetStr = !target ? '—' : target.kind === 'time' ? `${target.minutes} min` : `${target.km} km`;
+  const targetStr = inSeason ? s.prescriptionSnapshot.label : !target ? '—' : target.kind === 'time' ? `${target.minutes} min` : `${target.km} km`;
 
   // Judged against what was known AT THE TIME: passing the whole log let a
   // Tuesday run be blamed for the Saturday long run that had not happened yet.
   const asOf = sessions.filter((x) => x.date <= r.date);
-  const warn = runLoadWarnings(asOf, { km: r.km, date: r.date, sessionId: r.sessionId }, { today: r.date, priorInjury: meta.priorLowerLimbInjury === true });
+  const load = runLoadWarnings(asOf, { km: r.km, date: r.date, sessionId: r.sessionId }, { today: r.date, priorInjury: meta.priorLowerLimbInjury === true });
+  const warn = seasonWarnings(load, s?.prescriptionSnapshot, s?.run ?? {}, { priorInjury: meta.priorLowerLimbInjury === true, sessions: asOf, date: r.date });
   runRows.push([
     r.date,
     r.variant,
-    wk ?? '—',
+    inSeason ? s.prescriptionSnapshot.weekLabel : wk ?? '—',
     targetStr,
     `${fmt(r.km, 2)} km`,
     formatDuration(r.sec),

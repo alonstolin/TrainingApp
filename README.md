@@ -1,6 +1,6 @@
 # Training
 
-An offline iPhone web app for following a structured lifting program beside a 10K running plan, and logging every set and run against it.
+An offline iPhone web app for following a structured lifting program beside a running plan, and logging every set and run against it.
 
 Built for one person: an experienced natural lifter (10+ years) who wants to add weight to **incline bench press, overhead press and weighted pull-ups**, run a hypertrophy block around **shoulders and arms**, and go from a 10–15 minute jog to a continuous **10K** — while starting core training essentially from scratch.
 
@@ -51,7 +51,7 @@ The app can follow any of several 12-week programs. They are bought material and
 - **Progression** is the programs' own rule: when every set reaches the top of the rep range, add weight. If that drops you below the range, go back and work two reps past the top first.
 - **Swaps** offer the program's own substitutes, for today or for the rest of the program at that gym.
 - **Ranks and goals.** Tap the rank on Today, then a lift, and set the weight you want to reach. The ranks from Iron to Legend are real weights on the way there, and only lifting them moves you up. During a workout you race your ghost, the last full week on that machine.
-- **The 10K plan** runs beside it on Tuesday and Saturday.
+- **The running season** runs beside it: Today → **Set up** (later **Running program**). Twelve weeks, a skill run and a long run a week on days you choose, and a 5K race in weeks 6 and 12. It steps back after time off, turns easy after next-morning pain, and holds a race until you have run far enough. Your 5K time and your long run have ranks of their own on the Ranks screen. Until you set it up, the old 10K plan stays on Tuesday and Saturday.
 - **The old program's** workouts stay in History and Progress as a read-only log.
 
 Photos and programs live only on the phone and in its backup file.
@@ -60,7 +60,7 @@ Photos and programs live only on the phone and in its backup file.
 
 ## The original program
 
-Everything from here to *Two gyms* describes the program the app was built around. Its running plan is still the one in use; its lifting is history once a structured program is started.
+Everything from here to *Two gyms* describes the program the app was built around. Its running plan is in use until a running season is started; its lifting is history once a structured program is started.
 
 Version 3. The design was re-derived by a five-agent research pass (four specialist coaches, one adversarial reviewer) and the result is in [research/SYNTHESIS.md](research/SYNTHESIS.md) — every number below cites a section there. The athlete brief the research was written against is [research/BRIEF.md](research/BRIEF.md).
 

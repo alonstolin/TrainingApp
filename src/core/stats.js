@@ -152,6 +152,9 @@ export function runSeries(sessions, { variant } = {}) {
       pace: paceSecPerKm(s.run.distanceKm, s.run.durationSec),
       variant: s.variant,
       effort: s.run.effort ?? null,
+      boss: !!s.prescriptionSnapshot?.isBoss,
+      walk: !!s.prescriptionSnapshot?.isWalkRun,
+      season: s.programRef?.runSeason ?? null,
       hasTrack: (s.run.track?.length ?? 0) > 1,
       sessionId: s.id,
     }));
@@ -166,8 +169,10 @@ export const EASY_PACE_WINDOW_DAYS = 28;
  * easy run — a stale pace would quietly mislead a time target.
  */
 export function easyPaceSecPerKm(sessions, today = trainingDate()) {
-  const paces = runSeries(sessions, { variant: 'easy' })
-    .filter((r) => r.pace && r.date <= today && daysBetween(r.date, today) <= EASY_PACE_WINDOW_DAYS)
+  // A season's long runs are easy runs too, apart from the races
+  // and the ones with walk breaks.
+  const paces = runSeries(sessions)
+    .filter((r) => (r.variant === 'easy' || (r.season && r.variant === 'long' && !r.boss)) && !r.walk && r.pace && r.date <= today && daysBetween(r.date, today) <= EASY_PACE_WINDOW_DAYS)
     .map((r) => r.pace)
     .sort((a, b) => a - b);
   if (!paces.length) return null;

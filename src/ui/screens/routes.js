@@ -12,9 +12,9 @@ import { openSheet, confirmSheet } from '../sheet.js';
 import { textSheet } from '../stepper.js';
 import { toast } from '../toast.js';
 import * as store from '../../data/store.js';
-import { CURRENT_PROGRAM } from '../../program/index.js';
 import { createMap, currentPosition } from '../map.js';
-import { routeDistanceKm, closeLoop, outAndBack, insertWaypoint, nearestSegment, routesThatFit, FIT_TOLERANCE } from '../../core/routes.js';
+import { routeDistanceKm, closeLoop, outAndBack, insertWaypoint, nearestSegment, routesThatFit, onTarget, FIT_TOLERANCE } from '../../core/routes.js';
+import { resolveRunSession } from '../../core/prescribe.js';
 import { easyPaceSecPerKm, EASY_PACE_WINDOW_DAYS } from '../../core/stats.js';
 import { formatPace } from '../../core/progression.js';
 import { formatRelativeDate } from '../../core/dates.js';
@@ -28,12 +28,10 @@ function hashParams() {
 
 /** The long-run target the plan wants next, if it is a distance. */
 function currentTarget() {
-  const c = store.cursors();
-  const plan = CURRENT_PROGRAM.runPlan.find((w) => w.week === c.run.week) ?? CURRENT_PROGRAM.runMaintenance;
-  return {
-    long: plan.long?.kind === 'distance' ? plan.long.km : null,
-    easy: plan.easy?.kind === 'distance' ? plan.easy.km : null,
-  };
+  const program = store.runProgram();
+  const { week, position } = store.runCursor();
+  const long = resolveRunSession(program, 'long', week, position).target;
+  return { long: long.km ?? null, full: !!long.full };
 }
 
 /** Where `?back=` returns to. Today lives at `/`, so it travels as 'today'. */
@@ -82,7 +80,7 @@ export function routeFitCard(target, { back, go = navigate } = {}) {
         ? `No easy run in the last ${EASY_PACE_WINDOW_DAYS / 7} weeks to take a pace from, so every route, shortest first.`
         : fit.match === 'estimate'
           ? `${target.minutes} min at your easy pace (${formatPace(pace)}) is about ${fit.km.toFixed(1)} km — an estimate. Routes within ${within} of it.`
-          : `Routes within ${within} of ${fit.km} km.`;
+          : target.full ? `Routes of ${fit.km} km, or up to ${within} longer: a shorter one would not count.` : `Routes within ${within} of ${fit.km} km.`;
 
   const list = el('div.listgroup');
   for (const r of fit.routes) list.appendChild(routeRow(r, () => go(`/routes/${r.id}${backQuery(back)}`)));
@@ -135,7 +133,7 @@ export function mountRoutes(root) {
     const target = currentTarget();
     const list = el('div.listgroup');
     for (const r of routes) {
-      const near = target.long && Math.abs(r.km - target.long) / target.long <= 0.03;
+      const near = target.long && onTarget(r.km, target.long, target.full);
       list.appendChild(
         routeRow(r, () => navigate(`/routes/${r.id}${backQuery(params.back)}`), {
           sub: `${r.waypoints.length} corners · ${formatRelativeDate(new Date(r.updatedAt).toISOString().slice(0, 10))}`,
@@ -155,7 +153,7 @@ export function mountRoutes(root) {
           ? list
           : el('div.empty', null, el('div.empty-mark', { text: '⌖' }), el('p', { text: 'No routes yet.' }), el('p.small', { text: 'Tap the corners of a loop on the map and the distance adds up as you go.' })),
         target.long
-          ? el('p.xs.dim', { text: `Next long run: ${target.long} km. Routes within 3% of it are marked.` })
+          ? el('p.xs.dim', { text: `Next long run: ${target.long} km. ${target.full ? 'Routes of that distance or up to 3% longer' : 'Routes within 3% of it'} are marked.` })
           : null,
       ),
     ]);
@@ -194,10 +192,10 @@ export function mountRoutePlanner(root, params) {
     let note = waypoints.length === 0 ? 'tap the map to add a corner, or start from where you are' : `${waypoints.length} corner${waypoints.length === 1 ? '' : 's'}`;
     if (target.long) {
       const diff = d - target.long;
-      const pct = Math.abs(diff) / target.long;
+      const good = onTarget(d, target.long, target.full);
       note += ` · long-run target ${target.long} km`;
-      readout.dataset.onTarget = pct <= 0.03 ? 'yes' : 'no';
-      if (waypoints.length >= 2) note += pct <= 0.03 ? ' ✓' : diff > 0 ? ` (+${diff.toFixed(2)})` : ` (${diff.toFixed(2)})`;
+      readout.dataset.onTarget = good ? 'yes' : 'no';
+      if (waypoints.length >= 2) note += good ? ' ✓' : diff > 0 ? ` (+${diff.toFixed(2)})` : ` (${diff.toFixed(2)})`;
     }
     kmNote.textContent = note;
     if (mapApi) {

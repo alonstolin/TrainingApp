@@ -722,3 +722,7 @@
   background: rgba(19,10,51,0.85); color: var(--ink); border: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600;
 }
 .map-follow[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* The steps of a run in the running season. */
+.runsteps { margin: 0.75rem 0 0; padding-left: 1.25rem; list-style: decimal; display: grid; gap: 0.3rem; }
+.runsteps li::marker { color: var(--ink-3); font-weight: 700; }

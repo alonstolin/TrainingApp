@@ -121,13 +121,14 @@ export const FIT_TOLERANCE = 0.1;
  * suggested here — it is chosen for a run in the session's "Which route?" card,
  * and nothing is stored against a planned day.
  *
- * A distance target matches within ±10%. A time target (easy runs early in the
+ * A distance target matches within ±10%, and never below it when `full`: a race
+ * on a short route would not count. A time target (easy runs early in the
  * build) is first turned into a distance at the athlete's easy pace, and the
  * result says it is an estimate. With no easy pace yet there is nothing to
  * convert with, so every route comes back, shortest first, marked unmatched.
  *
  * @param {Array<{km:number}>} routes
- * @param {{kind:'distance', km:number}|{kind:'time', minutes:number}} target
+ * @param {{kind:'distance', km:number, full?:boolean}|{kind:'time', minutes:number}} target
  * @param {{paceSecPerKm?:number|null}} o — easy pace, for time targets
  * @returns {{ match:'distance'|'estimate'|'unmatched', km:number|null, routes:Array }}
  */
@@ -138,7 +139,10 @@ export function routesThatFit(routes, target, { paceSecPerKm = null } = {}) {
   }
   const km = estimate ? Math.round(((target.minutes * 60) / paceSecPerKm) * 100) / 100 : target.km;
   const fits = (routes ?? [])
-    .filter((r) => Math.abs(r.km - km) <= km * FIT_TOLERANCE + 1e-9)
+    .filter((r) => Math.abs(r.km - km) <= km * FIT_TOLERANCE + 1e-9 && !(target.full && r.km < km))
     .sort((a, b) => Math.abs(a.km - km) - Math.abs(b.km - km) || a.km - b.km);
   return { match: estimate ? 'estimate' : 'distance', km, routes: fits };
 }
+
+/** Within 3% of a target distance, and never below it when `full` (a race). */
+export const onTarget = (km, targetKm, full = false) => Math.abs(km - targetKm) / targetKm <= 0.03 && !(full && km < targetKm);

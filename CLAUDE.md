@@ -1,6 +1,6 @@
 # Training
 
-A single-user, offline iPhone app (PWA) in plain JavaScript modules with no build step: structured programs beside a 10K running plan. README.md explains the program and why the app works the way it does. Rules for each part of the code are in `.claude/rules/` and load when you open a matching file.
+A single-user, offline iPhone app (PWA) in plain JavaScript modules with no build step: structured programs beside a beginner running season. README.md explains the program and why the app works the way it does. Rules for each part of the code are in `.claude/rules/` and load when you open a matching file.
 
 ## Commands
 

@@ -1,8 +1,8 @@
-/** Ranks — every weight lift in the program, its goal and how far it has come. */
+/** Ranks — every weight lift in the program and both running goals: how far each has come. */
 
 import { el, onTap, append, fmtWeight } from '../dom.js';
 import * as store from '../../data/store.js';
-import { currentLifts, blocks, goalSheet, ladderSheet, unranked } from '../arcade.js';
+import { currentLifts, blocks, goalSheet, ladderSheet, unranked, runRows } from '../arcade.js';
 import { RANKS, overallRank } from '../../core/ranks.js';
 import { needsMachine } from '../../core/plans.js';
 import { rankBadge, rankColour, rankGlow } from '../sprites.js';
@@ -54,8 +54,11 @@ export default function mountRanks(root) {
         : el('div.card', null, el('p.small.muted', { text: 'Log a workout in your program first. Each exercise you lift weights on appears here.' })),
       el('p.small.muted', {
         style: { marginTop: '1.25rem' },
-        text: 'Only the weight you lift counts. You start at Iron with your first weight, and your goal is Legend. A set counts once it has the reps you chose.',
+        text: 'For strength, only the weight you lift counts. You start at Iron with your first weight, and your goal is Legend. A set counts once it has the reps you chose.',
       }),
+      store.runSeason()
+        ? el('section.stack', { dataset: { ranks: 'running' }, style: { marginTop: '1.5rem' } }, el('div.section-label', { text: 'Running', style: { margin: '0' } }), ...runRows())
+        : null,
     ]);
   };
   render();

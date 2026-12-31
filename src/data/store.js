@@ -18,6 +18,7 @@ import { trainingDate, startOfWeek } from '../core/dates.js';
 import { DEFAULT_META, SCHEMA_VERSION } from '../core/schema.js';
 import { CURRENT_PROGRAM, PROGRAMS } from '../program/index.js';
 import { deriveCursors, makeHistoryLookup } from '../core/schedule.js';
+import { withSeason, changeRunDays } from '../core/running.js';
 import { resolveBlock, weekModifier } from '../core/prescribe.js';
 import { backoffLoad, loadFromReference, e1rm, effectiveLoad } from '../core/progression.js';
 import {
@@ -120,6 +121,23 @@ export function lastTime(exerciseId) {
 
 export function historyFor(exerciseId, n = 10) {
   return (state.index.get(exerciseId) ?? []).slice(0, n);
+}
+
+/** The running season beside a structured program; the original program keeps its own 10K plan. */
+export const runSeason = () => (activeLog(state.meta) ? state.meta.runSeason : null) ?? null;
+
+/** The program whose running half is in force: what every running screen reads. */
+export const runProgram = () => withSeason(CURRENT_PROGRAM, runSeason());
+
+export const runCursor = () => deriveCursors(state.sessions, runProgram(), { meta: state.meta, today: trainingDate() }).run;
+
+/** Start a running season from its first week. Runs already logged stay as they are. */
+export function startRunSeason({ entry, days }) {
+  setMeta({ runSeason: { id: newId('season'), startedAt: trainingDate(), entry, days } });
+}
+
+export function setRunDays(days) {
+  setMeta({ runSeason: changeRunDays(state.meta.runSeason, days) });
 }
 
 export const cursors = () =>
@@ -370,6 +388,7 @@ export function startSession(resolved, opts = {}) {
       role: resolved.role ?? null,
       isDeload: !!resolved.isDeload,
       runWeek: resolved.runWeek ?? null,
+      runSeason: resolved.runSeason ?? null,
       corePhase: resolved.phase ?? resolved.corePhase ?? null,
     },
     prescriptionSnapshot: resolved,

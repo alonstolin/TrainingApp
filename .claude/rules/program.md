@@ -8,11 +8,12 @@ paths:
 
 ## Two kinds of program
 
-- Structured programs (`core/plans.js`) are what the athlete follows. Their content is a private JSON file imported on the phone, never in the repo. The original program and the 10K plan run on the older engine in `src/program/` and the rest of `core/`.
+- Structured programs (`core/plans.js`) are what the athlete follows. Their content is a private JSON file imported on the phone, never in the repo. The original program and the old 10K plan run on the older engine in `src/program/` and the rest of `core/`.
 - The two must not count each other. Anything about the original program or running reads `store.baseState()`, which leaves program sessions out.
+- The running season (`program/running.js`, `core/running.js`) replaces the 10K plan beside a structured program. Running screens read `store.runProgram()` and `store.runCursor()`, never `CURRENT_PROGRAM.runPlan`. A run belongs to a season by `programRef.runSeason`, and neither plan counts the other's runs.
 - A log is one time through a program. `meta.activeLogId: null` means the original program. The position in a program (`planCursor()`) and in the schedule (`deriveCursors()`) is worked out from the sessions on every read; never store it.
 - Program history is scoped by log, slot and machine. A slot is one line of a workout, because a program may list an exercise twice in a day. `sameLoad()` alone decides whether two weights compare; any other number is a labelled hint and is never prefilled.
-- Ranks and ghosts (`core/ranks.js`) are worked out from the logged sets on every read. Only the goal is stored, in `meta.strengthGoals`.
+- Ranks and ghosts (`core/ranks.js`) are worked out from the logged sets on every read. Only the goal is stored, in `meta.strengthGoals`. The running ranks (`core/running.js`) are worked out from the logged runs and never count toward the strength rank.
 - Effort is stored as RPE and shown as RIR (`10 − RPE`) in program sessions.
 
 ## Editing the original program

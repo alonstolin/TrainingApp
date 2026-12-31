@@ -15,6 +15,7 @@ import { formatDate, formatRelativeDate, trainingDate } from '../../core/dates.j
 import { attendanceLedger, blockShortfall } from '../../core/attendance.js';
 import { projectGoalDate } from '../../core/calendar.js';
 import { longestRecentRunKm } from '../../core/schedule.js';
+import { runRows } from '../arcade.js';
 import { planProgress } from '../planprogress.js';
 import { navigate } from '../../router.js';
 
@@ -354,8 +355,9 @@ function runningTab(sessions) {
   const wrap = el('div.stack-lg');
   const runs = runSeries(sessions);
   const m = runMilestones(sessions);
-  const cursors = store.cursors();
-  const runWeek = Math.min(cursors.run.week, CURRENT_PROGRAM.runPlan.length);
+  const program = store.runProgram();
+  const { season } = program;
+  const runWeek = Math.min(store.runCursor().week, program.runPlan.length);
   const goal = CURRENT_PROGRAM.runPlan[CURRENT_PROGRAM.runPlan.length - 1].long.km;
 
   append(wrap, [
@@ -365,13 +367,14 @@ function runningTab(sessions) {
       el('div.stat', null, el('div.stat-value.num', { text: m.longest ? String(m.longest.km) : '—' }), el('div.stat-label', { text: 'longest km' })),
       el('div.stat', null, el('div.stat-value.num', { text: String(m.totalKm) }), el('div.stat-label', { text: 'total km' })),
       el('div.stat', null, el('div.stat-value.num', { text: String(m.runCount) }), el('div.stat-label', { text: 'runs' })),
-      el('div.stat', null, el('div.stat-value.num', { text: `${runWeek}/${CURRENT_PROGRAM.runPlan.length}` }), el('div.stat-label', { text: 'plan week' })),
+      el('div.stat', null, el('div.stat-value.num', { text: `${runWeek}/${program.runPlan.length}` }), el('div.stat-label', { text: 'plan week' })),
     ),
   ]);
 
-  if (m.hitTenK) {
+  // In a season the two ladders above say how far there is to go.
+  if (!season && m.hitTenK) {
     append(wrap, [el('div.banner.banner--good', null, el('span.small', { text: `10K done — longest run ${m.longest.km}km. The plan now holds at maintenance rather than pushing further.` }))]);
-  } else if (m.longest) {
+  } else if (!season && m.longest) {
     const pct = Math.round((m.longest.km / goal) * 100);
     append(wrap, [el('div.banner.banner--info', null, el('span.small', { text: `${pct}% of the way to a 10K. Longest so far: ${m.longest.km}km.` }))]);
   }
@@ -405,8 +408,9 @@ function runningTab(sessions) {
   for (const [variant, label, color] of [
     ['easy', 'Easy runs', 'var(--incline)'],
     ['long', 'Long runs', 'var(--ohp)'],
+    ...(season ? [['boss', '5K bosses', 'var(--pullup)']] : []),
   ]) {
-    const pts = runSeries(sessions, { variant }).filter((r) => r.pace);
+    const pts = runSeries(sessions, { variant: variant === 'boss' ? 'long' : variant }).filter((r) => r.pace && r.boss === (variant === 'boss'));
     paceCard.appendChild(
       el('div.chart-series-label', null,
         el('span.chart-dot', { style: { background: color } }),
@@ -449,7 +453,7 @@ function runningTab(sessions) {
           unit: 'km',
           zeroBase: true,
         }),
-        el('p.xs.dim', { style: { marginTop: '0.5rem' }, text: `The ramp that gets you to ${goal}km. Down weeks are meant to dip.` }),
+        el('p.xs.dim', { style: { marginTop: '0.5rem' }, text: season ? 'Light weeks and 5K bosses are meant to dip.' : `The ramp that gets you to ${goal}km. Down weeks are meant to dip.` }),
       ),
     ]);
   }
@@ -611,7 +615,7 @@ export default function mountProgress(root) {
         { logFilter: '' },
       ),
     ]);
-    if (log === 'runs') append(screen, [el('div.stack-lg', null, tenKHeadline(state), runningTab(state.sessions))]);
+    if (log === 'runs') append(screen, [el('div.stack-lg', null, store.runSeason() ? el('div.stack', null, ...runRows()) : tenKHeadline(state), runningTab(state.sessions))]);
     else if (log === 'old') {
       // Its weeks stop counting the day the first structured program began, or
       // every week since would read as missed.

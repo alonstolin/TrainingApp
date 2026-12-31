@@ -18,7 +18,7 @@ function dayPicker(days, n, onChange) {
   const chips = el('div.chips', { dataset: { dayPicker: '' } });
   const paint = () => {
     for (const c of chips.children) c.setAttribute('aria-pressed', String(picked.includes(Number(c.dataset.dow))));
-    note.textContent = picked.length === n ? 'Your 10K runs are planned for Tuesday and Saturday.' : `Pick ${n} days (${picked.length} picked).`;
+    note.textContent = picked.length === n ? store.runSeason() ? 'Your running days are set in Running program.' : 'Your 10K runs are planned for Tuesday and Saturday.' : `Pick ${n} days (${picked.length} picked).`;
   };
   for (const [dow, label] of DOW) {
     chips.appendChild(

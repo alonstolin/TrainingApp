@@ -45,6 +45,11 @@ export const DEFAULT_META = {
   programLogs: [],
   /** The log Today serves. null → the original program. */
   activeLogId: null,
+  /**
+   * The running season (core/running.js): { id, startedAt, entry:'base'|'walk',
+   * days:{ skill, long }, dayChanges?:[{ until, days }] }. null → the old 10K plan.
+   */
+  runSeason: null,
   /** Lift key (core/ranks.js) → { weightKg, reps, increment }: what the athlete is chasing. */
   strengthGoals: {},
 };
@@ -107,6 +112,9 @@ export function validateSession(s, label = 'session') {
   if (s.gymId != null && !isStr(s.gymId)) errs.push(`${label}: gymId must be a string`);
   if (s.run?.talkTest != null && !['yes', 'no'].includes(s.run.talkTest)) {
     errs.push(`${label}: run.talkTest must be "yes" or "no"`);
+  }
+  if (s.run?.painNext != null && !['yes', 'no'].includes(s.run.painNext)) {
+    errs.push(`${label}: run.painNext must be "yes" or "no"`);
   }
   if (s.kind === 'run' && s.status === 'completed' && !s.run) {
     errs.push(`${label}: completed run has no run data`);
@@ -237,7 +245,10 @@ export { unionById };
  * imported session points at (its gym, its program log, a custom exercise) has
  * to come along, or that session arrives with dangling references.
  */
-export function mergeMeta(current, incoming) {
+export function mergeMeta(current, incoming, { here = [], theirs = [] } = {}) {
+  // On a phone with no season runs yet, a season just set up gives way to the
+  // one that comes with its runs. After a restart the phone's own stays.
+  const takeTheirs = !here.some((s) => s.programRef?.runSeason) && theirs.some((s) => s.programRef?.runSeason && s.programRef.runSeason === incoming.runSeason?.id);
   return {
     ...current,
     startDate: current.startDate ?? incoming.startDate,
@@ -252,6 +263,7 @@ export function mergeMeta(current, incoming) {
     programLogs: unionById(current.programLogs, incoming.programLogs),
     // Null is a choice too (the original program) once this phone has logs.
     activeLogId: current.activeLogId ?? (current.programLogs?.length ? null : (incoming.activeLogId ?? null)),
+    runSeason: (takeTheirs && current.runSeason?.id !== incoming.runSeason.id ? null : current.runSeason) ?? incoming.runSeason ?? null,
   };
 }
 

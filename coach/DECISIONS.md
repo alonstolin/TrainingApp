@@ -4,6 +4,43 @@ Dated. Newest first. Each entry says what changed, what data or evidence it
 rested on, and where the detail lives. This is the memory of the program that
 survives any chat.
 
+## 2026-12-30 — A beginner running season replaces the 10K plan
+
+**What:** the goal is now to run 5 km faster, not only to cover 10 km. Beside a
+structured program the athlete runs a 12-week season (`src/program/running.js`,
+engine in `src/core/running.js`): a skill run and a long run each week, an
+optional easy third, and a 5K race in weeks 6 and 12. The stages are base,
+hills, tempo, intervals, with light weeks in 4 and 10. The old 10K plan stays
+in the original program.
+
+- **Position** comes from the season's own runs. The long run moves the week on.
+  10 days off step back one week, 21 days two; so do 21 and 42 days without a
+  long run. It never goes back to a race already done.
+  A race counts from 4.9 km by GPS; a shorter one is raced again.
+- **Pain** of 3/10 or more the next morning repeats the week, easy running only,
+  until a later run is answered with no.
+  Warm-up weeks keep their walk breaks instead, also on the optional run.
+- **A race waits** until a run of 5.5 km in the last 30 days: with its 1 km
+  warm-up it is about 6 km, the 10% limit. While waiting, the long run is a
+  distance that builds to 5.5 km inside that limit.
+- **Load warnings:** the 30% weekly one stays quiet for a run that kept to its
+  target, since light weeks make the next look like a jump. The 10% one gives
+  such a run room for a quicker day (15%; 30% in week 1 and the walk weeks).
+- **One of each run a week:** a long run done on another day fills that week's.
+  A skill run is dropped the day after a long run, not moved.
+- **Ladders:** 5 km time from races only, Legend at 27:30; and the weekly long
+  run up to 10 km, credited only up to 110% of the 30-day longest. Attendance
+  and extra kilometres earn nothing. They use the strength ranks' names and
+  show beside the strength rank, not mixed into its average.
+
+**Basis:** the athlete's decision, 2026-12-30. The order follows a 26-week
+trial in untrained adults (PMC10794323), where raising intensity after a base
+gained more fitness than staying easy. This reverses the earlier rule of no
+faster running before the 10K and three months of steady running
+(`research/running.md`), which was set for a goal of distance only. Higher
+effort did go with more injuries in novices (Kluitenberg 2016), hence the small
+doses. The minutes and rungs are planning, not something a study tested.
+
 ## 2026-12-30 — Strength ranks: what earns one
 
 **What:** each weight lift in a structured program can have a goal, a weight

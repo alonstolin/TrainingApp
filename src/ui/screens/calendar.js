@@ -11,11 +11,12 @@ import { el, onTap, append } from '../dom.js';
 import { openSheet } from '../sheet.js';
 import * as store from '../../data/store.js';
 import { CURRENT_PROGRAM } from '../../program/index.js';
-import { buildCalendar, weekPattern, monthGrid, projectGoalDate } from '../../core/calendar.js';
+import { buildCalendar, weekPattern, monthGrid, projectGoalDate, projectNextBoss } from '../../core/calendar.js';
 import { resolveLiftSession, resolveRunSession } from '../../core/prescribe.js';
 import { trainingDate, parseLocalDate, formatDate, formatRelativeDate, addDays, dayName } from '../../core/dates.js';
 import { activeLog, mergePlanCalendar } from '../../core/plans.js';
 import { navigate } from '../../router.js';
+import { runSteps } from '../todayparts.js';
 import { routeFitCard } from './routes.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -25,13 +26,13 @@ const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 /** The calendar for whatever is being followed: runs always, plus its workouts. */
 function calendarDays(opts) {
   const { sessions, meta, pack } = store.getState();
-  const days = buildCalendar(store.baseState(), CURRENT_PROGRAM, { ...opts, includeOptional: true });
+  const days = buildCalendar(store.baseState(), store.runProgram(), { ...opts, includeOptional: true });
   return mergePlanCalendar(days, { sessions, meta, pack, today: opts.today });
 }
 
 /** The weekly rhythm; a structured program puts its workouts on the chosen days. */
 function rhythm() {
-  const pattern = weekPattern(CURRENT_PROGRAM);
+  const pattern = weekPattern(store.runProgram());
   const log = activeLog(store.getState().meta);
   const program = store.programOf(log);
   if (!program) return pattern;
@@ -79,8 +80,9 @@ function dayDetailSheet(dayEntry) {
           : e.status === 'missed' ? el('span.pill.pill--warn', { text: 'MISSED' })
           : e.optional ? el('span.pill', { text: 'OPTIONAL' })
           : e.isDeload ? el('span.pill.pill--deload', { text: 'DELOAD' })
+          : e.isBoss ? el('span.pill.pill--t1', { text: 'BOSS' })
           : e.isGoal ? el('span.pill.pill--good', { text: 'GOAL' })
-          : e.isDown ? el('span.pill.pill--warn', { text: 'DOWN WEEK' })
+          : e.isDown ? el('span.pill.pill--warn', { text: store.runSeason() ? 'LIGHT WEEK' : 'DOWN WEEK' })
           : null,
       ),
     );
@@ -128,9 +130,10 @@ function dayDetailSheet(dayEntry) {
     // For a planned run day: its target, and the saved routes that fit it.
     // Suggested only — the route is still chosen when the run starts.
     if (e.projected && e.track === 'run' && e.key?.startsWith('run:')) {
-      const run = resolveRunSession(CURRENT_PROGRAM, e.key.split(':')[1], e.runWeek);
+      const run = resolveRunSession(store.runProgram(), e.key.split(':')[1], e.runWeek, e.position);
       append(card, [
         el('div.hero-focus', { style: { marginTop: '0.6rem' }, text: `Target: ${run.label}` }),
+        run.steps ? runSteps(run.steps) : null,
         el('div', { style: { marginTop: '0.75rem' } }, routeFitCard(run.target, { back: `calendar?day=${date}`, go })),
       ]);
     }
@@ -179,7 +182,9 @@ export default function mountCalendar(root) {
     const following = activeLog(state.meta) != null;
     screen.textContent = '';
 
-    const goal = projectGoalDate(state, CURRENT_PROGRAM, today);
+    const season = store.runSeason();
+    const boss = season ? projectNextBoss(state, store.runProgram(), today) : null;
+    const goal = season ? null : projectGoalDate(state, CURRENT_PROGRAM, today);
 
     append(screen, [
       el(
@@ -187,7 +192,9 @@ export default function mountCalendar(root) {
         null,
         el('h1.page-title', { text: 'Calendar' }),
         el('div.page-sub', {
-          text: goal
+          text: boss
+            ? `Next 5K boss: ${dayName(boss.date)} ${formatDate(boss.date)}${boss.weeksAway > 1 ? ` — about ${boss.weeksAway} weeks out` : ''}.`
+            : goal
             ? `10K projected for ${dayName(goal.date)} ${formatDate(goal.date)} — about ${goal.weeksAway} weeks out.`
             : 'Your week, and what lands on every day of it.',
         }),
@@ -222,7 +229,7 @@ export default function mountCalendar(root) {
       el('p.xs.dim', {
         style: { marginTop: '0.5rem' },
         text: following
-          ? 'Your training days, with the 10K runs beside them. Change the days in Programs.'
+          ? season ? 'Your training days, with your runs beside them. Change the days in Programs and in Running program.' : 'Your training days, with the 10K runs beside them. Change the days in Programs.'
           : 'Legs early, long run on Saturday five days clear of them, and the heavy upper days spread across the rest. Thursday is a spare slot, not an obligation.',
       }),
     ]);

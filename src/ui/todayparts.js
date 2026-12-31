@@ -73,6 +73,10 @@ export function startAndGo(resolved, extra = {}) {
   });
 }
 
+/** What to do in a run of the season, in order. */
+export const runSteps = (steps) =>
+  el('ol.runsteps', { dataset: { runSteps: '' } }, ...steps.map((text) => el('li.small', { text })));
+
 export function sessionCard(card, { hero = false } = {}) {
   const s = card.session;
 
@@ -83,7 +87,8 @@ export function sessionCard(card, { hero = false } = {}) {
     s.isDeload ? el('span.pill.pill--deload', { text: 'DELOAD' }) : null,
     s.entries?.some((e) => e.tier === 'T1') ? el('span.pill.pill--t1', { text: 'HEAVY' }) : null,
     s.isGoal ? el('span.pill.pill--good', { text: 'GOAL' }) : null,
-    s.isDown ? el('span.pill.pill--warn', { text: 'DOWN WEEK' }) : null,
+    s.isBoss ? el('span.pill.pill--t1', { text: 'BOSS' }) : null,
+    s.isDown ? el('span.pill.pill--warn', { text: s.runSeason ? 'LIGHT WEEK' : 'DOWN WEEK' }) : null,
     card.offSchedule
       ? el('span.pill.pill--warn', { text: `WAS ${dayName(trainingDate()).toUpperCase()}'S` })
       : null,
@@ -95,7 +100,9 @@ export function sessionCard(card, { hero = false } = {}) {
     kicker,
     el('div.hero-title', { text: s.name }),
     s.focus ? el('div.hero-focus', { text: s.focus }) : null,
-    s.kind === 'run' ? el('div.hero-focus', { text: `Target: ${s.label}` }) : null,
+    s.kind === 'run' ? el('div.hero-focus', { text: s.weekLabel ? `${s.weekLabel} · ${s.label}` : `Target: ${s.label}` }) : null,
+    s.steps ? runSteps(s.steps) : null,
+    s.kind === 'run' && s.note ? el('p.small', { style: { marginTop: '0.6rem', color: 'var(--warn)' }, text: s.note }) : null,
     s.kind === 'lift'
       ? el(
           'ul.stack',

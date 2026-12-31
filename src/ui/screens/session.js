@@ -22,14 +22,16 @@ import { openSheet, confirmSheet } from '../sheet.js';
 import { toast, undoToast } from '../toast.js';
 import * as store from '../../data/store.js';
 import { getExercise, allExercises, packExercises, MUSCLE_LABELS } from '../../program/exercises.js';
-import { formatRelativeDate, formatDuration } from '../../core/dates.js';
+import { formatRelativeDate, formatDuration, trainingDate } from '../../core/dates.js';
 import { paceSecPerKm, formatPace, effectiveLoad, e1rm, runLoadWarnings } from '../../core/progression.js';
 import { isPlanSession, nextPlanEntry } from '../../core/plans.js';
 import { sessionIntegrity } from '../../core/schema.js';
 import { getProgram } from '../../program/index.js';
 import { machineThumb, machineSheet } from '../machines.js';
 import { planPrescription } from '../planentry.js';
-import { announceClear, raceNews } from '../arcade.js';
+import { seasonWarnings } from '../../core/running.js';
+import { runSteps } from '../todayparts.js';
+import { announceClear, raceNews, runRankNews } from '../arcade.js';
 import { navigate } from '../../router.js';
 
 // ---------------------------------------------------------------------------
@@ -943,6 +945,8 @@ function mountLift(screen, session, ctx) {
 
 function mountRun(screen, session, ctx) {
   const snap = session.prescriptionSnapshot ?? {};
+  const [effortLow, effortHigh] = snap.effort ?? [3, 4];
+  const effortText = effortLow === effortHigh ? String(effortLow) : `${effortLow}–${effortHigh}`;
   const draft = {
     distanceKm: session.run?.distanceKm ?? snap.target?.km ?? null,
     durationSec: session.run?.durationSec ?? (snap.target?.minutes ? snap.target.minutes * 60 : null),
@@ -990,7 +994,8 @@ function mountRun(screen, session, ctx) {
               draft.routeId = r.id;
               draft.plannedKm = r.km;
               // The route's distance is the honest prefill until GPS says otherwise.
-              if (!draft.track?.length) draft.distanceKm = r.km;
+              // A race is 5 km on any route: the rest of a longer loop is the way home.
+              if (!draft.track?.length) draft.distanceKm = snap.target?.full ? Math.min(r.km, snap.target.km) : r.km;
               save();
               render();
             },
@@ -1153,7 +1158,7 @@ function mountRun(screen, session, ctx) {
         type: 'button',
         text: String(i),
         'aria-pressed': String(draft.effort === i),
-        dataset: { band: i >= 3 && i <= 4 ? 'target' : i >= 5 ? 'high' : 'low' },
+        dataset: { band: i >= effortLow && i <= effortHigh ? 'target' : i > effortHigh ? 'high' : 'low' },
       });
       onTap(b, () => {
         draft.effort = i;
@@ -1184,8 +1189,9 @@ function mountRun(screen, session, ctx) {
         el(
           'div.card',
           null,
-          el('div.eyebrow', { text: `Run week ${snap.runWeek ?? '—'}` }),
-          el('div.hero-title', { text: `Target: ${snap.label ?? '—'}` }),
+          el('div.eyebrow', { text: snap.weekLabel ?? `Run week ${snap.runWeek ?? '—'}` }),
+          el('div.hero-title', { text: snap.steps ? snap.name : `Target: ${snap.label ?? '—'}` }),
+          snap.steps ? runSteps(snap.steps) : null,
           snap.focus ? el('p.small.muted', { text: snap.focus, style: { marginTop: '0.4rem' } }) : null,
           snap.note ? el('p.small', { text: snap.note, style: { marginTop: '0.4rem', color: 'var(--warn)' } }) : null,
         ),
@@ -1204,13 +1210,13 @@ function mountRun(screen, session, ctx) {
         el(
           'div',
           null,
-          el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, 'Effort (CR10) · aim for 3–4'),
+          el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, `Effort (CR10) · aim for ${effortText}`),
           effort,
         ),
         el(
           'div',
           null,
-          el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, 'Talk test — a full sentence without a breath?'),
+          el('div.eyebrow', { style: { marginBottom: '0.4rem' } }, effortHigh > 4 ? 'Talk test — on the easy parts, a full sentence?' : 'Talk test — a full sentence without a breath?'),
           talk,
         ),
       ),
@@ -1235,11 +1241,12 @@ function mountRun(screen, session, ctx) {
     // 5.5 that became 7 is exactly the run the guard exists for (SYNTHESIS §3.1).
     if (!confirmed) {
       const { sessions, meta } = store.getState();
-      const warnings = runLoadWarnings(
+      const load = runLoadWarnings(
         sessions,
         { km: draft.distanceKm, date: session.date, sessionId: session.id },
         { today: session.date, priorInjury: meta.priorLowerLimbInjury === true },
       );
+      const warnings = seasonWarnings(load, snap, draft, { priorInjury: meta.priorLowerLimbInjury === true, sessions, date: session.date });
       if (warnings.length) {
         openSheet({
           title: 'That is a bigger jump than planned',
@@ -1257,9 +1264,9 @@ function mountRun(screen, session, ctx) {
       s.run = { ...draft };
     });
     void viaFinish;
-    store.completeSession(session.id, {});
+    const news = runRankNews(() => store.completeSession(session.id, {}));
     const p = paceSecPerKm(draft.distanceKm, draft.durationSec);
-    toast(`${draft.distanceKm.toFixed(1)}km logged · ${formatPace(p)}`, { kind: 'good' });
+    toast(`${draft.distanceKm.toFixed(1)}km logged · ${formatPace(p)}${news}`, { kind: 'good' });
     ctx.onDone();
   }
 
@@ -1269,6 +1276,20 @@ function mountRun(screen, session, ctx) {
 // ---------------------------------------------------------------------------
 // Completed / read-only view
 // ---------------------------------------------------------------------------
+
+/** The next-morning answer, which can be put right: it decides what the plan asks next. */
+function painAnswer(session) {
+  const chips = el('div.chips', { dataset: { painAnswer: '' } });
+  for (const [v, label] of [['no', 'No'], ['yes', 'Yes, 3 or more']]) {
+    const chip = el('button.chip', { type: 'button', text: label, 'aria-pressed': String(session.run.painNext === v) });
+    onTap(chip, () => {
+      store.updateSession(session.id, (s) => { s.run.painNext = v; });
+      for (const c of chips.children) c.setAttribute('aria-pressed', String(c === chip));
+    });
+    chips.appendChild(chip);
+  }
+  return el('div', null, el('div.eyebrow', { style: { marginBottom: '0.4rem' }, text: 'Pain the next morning' }), chips);
+}
 
 function renderCompleted(screen, session, teardownCompleted = []) {
   clear(screen);
@@ -1314,6 +1335,7 @@ function renderCompleted(screen, session, teardownCompleted = []) {
           : null,
       ),
     );
+    if (session.programRef?.runSeason && session.status === 'completed' && session.date < trainingDate()) body.appendChild(painAnswer(session));
   }
 
   // Does the record agree with itself? Read-only — it never blocks anything,
