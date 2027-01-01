@@ -1,4 +1,5 @@
 import { test, expect } from './_test.js';
+import { fixDay } from './_helpers.js';
 
 function watchErrors(page) {
   const errors = [];
@@ -121,6 +122,7 @@ test('completed work appears as fact and links to the session', async ({ page })
 });
 
 test('completing a session flips today from forecast to fact', async ({ page }) => {
+  await fixDay(page); // a training day; Thursday is a rest day, with nothing planned
   await boot(page);
   await openCalendar(page);
 
