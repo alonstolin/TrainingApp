@@ -42,6 +42,13 @@ export const unranked = (lifts) =>
       ? 'Set a goal weight for a lift to start climbing.'
       : 'Finish a workout, then set your goal weights.';
 
+/** The two pages of the Ranks tab. */
+export const rankTabs = (current) =>
+  el('div.chips', { style: { marginBottom: '1.25rem' }, dataset: { rankTabs: '' } },
+    ...[['mine', 'My ranks', '/ranks'], ['guide', 'How it works', '/ranks/guide']].map(([key, text, path]) =>
+      onTap(el('button.chip', { type: 'button', text, 'aria-pressed': String(key === current) }), () => navigate(path))),
+  );
+
 export function rankPanel() {
   const running = store.runSeason() ? runLadders().filter((l) => l.rank) : [];
   // Beside the strength rank, never mixed into it: they are different feats.
@@ -118,7 +125,7 @@ export function goalSheet(lift) {
 }
 
 /** Every rank and what it takes, the goal on top. `here` is the place of the rank held. */
-const ladderRungs = (rungs, here) =>
+export const ladderRungs = (rungs, here) =>
   el('div.ladder', { dataset: { ladder: '' } },
     ...rungs.map((r, i) =>
       el('div.ladder-rung', { dataset: { state: i === here ? 'here' : i < here ? 'done' : 'ahead' } },

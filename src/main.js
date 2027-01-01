@@ -19,6 +19,7 @@ import mountPrograms from './ui/screens/programs.js';
 import mountRunning from './ui/screens/running.js';
 import mountMachines from './ui/screens/machines.js';
 import mountRanks from './ui/screens/ranks.js';
+import mountRankGuide from './ui/screens/rankguide.js';
 import { mountRoutes, mountRoutePlanner } from './ui/screens/routes.js';
 
 // ---------------------------------------------------------------------------
@@ -154,6 +155,7 @@ async function boot() {
   register('/running', mountRunning);
   register('/machines', mountMachines);
   register('/ranks', mountRanks);
+  register('/ranks/guide', mountRankGuide);
   register('/routes', mountRoutes);
   register('/routes/:id', mountRoutePlanner);
   register('/settings', mountSettings);

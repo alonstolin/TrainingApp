@@ -38,7 +38,8 @@
 .tabbar a:nth-child(2), body:has(.tabbar a:nth-child(2)[aria-current]) { --tab: var(--pink); }
 .tabbar a:nth-child(3), body:has(.tabbar a:nth-child(3)[aria-current]) { --tab: var(--cyan); }
 .tabbar a:nth-child(4), body:has(.tabbar a:nth-child(4)[aria-current]) { --tab: var(--good); }
-.tabbar a:nth-child(5), body:has(.tabbar a:nth-child(5)[aria-current]) { --tab: var(--deload); }
+.tabbar a:nth-child(5), body:has(.tabbar a:nth-child(5)[aria-current]) { --tab: var(--orange); }
+.tabbar a:nth-child(6), body:has(.tabbar a:nth-child(6)[aria-current]) { --tab: var(--deload); }
 .tabbar .tab-ico { color: var(--tab); }
 .tabbar a[aria-current='page'] { color: var(--tab); background: color-mix(in srgb, var(--tab) 20%, transparent); box-shadow: inset 0 3px 0 var(--tab); }
 .page-title { color: var(--tab); text-shadow: 3px 3px 0 color-mix(in srgb, var(--tab) 35%, var(--bg)); }
@@ -124,6 +125,7 @@ body::before { background: #43208f; }
 .ladder-rung[data-state='here'] { border-color: var(--gold); background: var(--surface-3); }
 .ladder-rung[data-state='ahead'] .sprite { opacity: 0.45; }
 .ladder-name { font-size: 1.375rem; line-height: 1.1; }
+.guide-points { display: grid; list-style: square; gap: var(--sp-2); margin: 0; padding-left: 1.1em; }
 
 .stageclear { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4); background: linear-gradient(180deg, #35177a 0 30%, #2d1e68 30%); border: 3px solid var(--gold); }
 .stageclear-title { font-size: 2rem; line-height: 1.1; color: var(--gold); }

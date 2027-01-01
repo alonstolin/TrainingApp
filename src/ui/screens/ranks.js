@@ -2,7 +2,7 @@
 
 import { el, onTap, append, fmtWeight } from '../dom.js';
 import * as store from '../../data/store.js';
-import { currentLifts, blocks, goalSheet, ladderSheet, unranked, runRows } from '../arcade.js';
+import { currentLifts, blocks, goalSheet, ladderSheet, unranked, runRows, rankTabs } from '../arcade.js';
 import { RANKS, overallRank } from '../../core/ranks.js';
 import { needsMachine } from '../../core/plans.js';
 import { rankBadge, rankColour, rankGlow } from '../sprites.js';
@@ -41,17 +41,24 @@ export default function mountRanks(root) {
   root.appendChild(screen);
   const render = () => {
     screen.textContent = '';
-    const lifts = currentLifts() ?? [];
+    const followed = currentLifts();
+    const lifts = followed ?? [];
     const overall = overallRank(lifts);
     append(screen, [
       onTap(el('button.btn.btn--sm.btn--ghost', { type: 'button', text: '‹ Today' }), () => navigate('/')),
       el('header.page-head', { style: { marginTop: '0.75rem' } },
         el('h1.page-title', { text: 'Ranks' }),
-        el('div.page-sub', { text: overall ? `Overall: ${RANKS[overall.rank]}, the average of your ranked lifts` : unranked(lifts) }),
+        el('div.page-sub', { text: overall ? `Overall: ${RANKS[overall.rank]}, the average of your ranked lifts` : followed ? unranked(lifts) : 'Strength ranks need a program.' }),
       ),
+      rankTabs('mine'),
       lifts.length
         ? el('section.stack', { dataset: { ranks: 'strength' } }, el('div.section-label', { text: 'Strength', style: { margin: '0' } }), ...lifts.map(liftRow))
-        : el('div.card', null, el('p.small.muted', { text: 'Log a workout in your program first. Each exercise you lift weights on appears here.' })),
+        : followed
+          ? el('div.card', null, el('p.small.muted', { text: 'Log a workout in your program first. Each exercise you lift weights on appears here.' }))
+          : el('div.card.stack', { dataset: { ranksNoProgram: '' } },
+              el('p.small.muted', { text: 'Choose a program to follow. Each exercise you lift weights on in it gets a rank here.' }),
+              onTap(el('button.btn', { type: 'button', text: 'Choose a program' }), () => navigate('/programs')),
+            ),
       el('p.small.muted', {
         style: { marginTop: '1.25rem' },
         text: 'For strength, only the weight you lift counts. You start at Iron with your first weight, and your goal is Legend. A set counts once it has the reps you chose.',
