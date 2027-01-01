@@ -13,7 +13,7 @@
  */
 
 // <<<GENERATED-VERSION-START>>>
-const VERSION = '2026.12.30-782155bb';
+const VERSION = '2027.01.01-7677d83c';
 // <<<GENERATED-VERSION-END>>>
 
 const CACHE = `training-${VERSION}`;
@@ -99,6 +99,7 @@ const PRECACHE = [
   './src/ui/screens/plan-today.js',
   './src/ui/screens/programs.js',
   './src/ui/screens/progress.js',
+  './src/ui/screens/rankguide.js',
   './src/ui/screens/ranks.js',
   './src/ui/screens/routes.js',
   './src/ui/screens/running.js',
